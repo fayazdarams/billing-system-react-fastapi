@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry, themeAlpine, themeQuartz } from "ag-grid-community";
-import type { ColDef, GridApi, RowDoubleClickedEvent } from "ag-grid-community";
+import type { ColDef, GridApi, GridState, RowDoubleClickedEvent } from "ag-grid-community";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPrint } from "@fortawesome/free-solid-svg-icons";
 
@@ -25,11 +25,11 @@ type Props = {
 };
 
 // UI state that survives unmount - same idea as data cache.
-// Form itself unmounts (cost 0), scroll + filter are restored on return.
-let savedFilterModel: Record<string, unknown> | null = null;
-let savedColumnState: any | null = null; // full state: order + width + sort
-let savedSelectedId: number | null = null; // selected row IS the scroll position now
-let savedEditingId: number | null = null;
+// Form itself unmounts (cost 0), grid state is restored on return.
+// One object: filter + sort + column order/width/pinning + scroll + rowSelection.
+// Option-1: always one row selected. If state has no selection (first open,
+// deselected, or saved row deleted/filtered out), first displayed row is selected.
+let savedGridState: GridState | null = null;
 
 const DEFAULT_COL_DEF = { sortable: true, resizable: false, filterParams: { debounceMs: 0 } }; // AG Grid default is 500ms - that is the felt lag
 
@@ -52,10 +52,11 @@ const mytheme = themeQuartz.withParams({
   headerColumnResizeHandleColor: "transparent", //Hide it
   headerColumnResizeHandleHeight: "25%",
   headerColumnResizeHandleWidth: "5px",
-  selectedRowBackgroundColor: "rgba(0, 255, 0, 0.1)",
+  selectedRowBackgroundColor: "rgba(2, 127, 185, 0.6)",
   oddRowBackgroundColor: "#8881",
   popupShadow: { radius: 10, spread: 1, color: "red" },
   scrollbarWidth: "thin",
+  focusShadow: "none",
 });
 
 function handlePrint(row: AccountRow) {
@@ -81,11 +82,32 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   const [editing, setEditing] = useState<AccountRow | null>(null);
   const [loading, setLoading] = useState(false);
   const gridApi = useRef<GridApi | null>(null);
-  const restored = useRef(false);
   const opened = useRef(false);
   const gridWrapRef = useRef<HTMLDivElement | null>(null);
 
-  const refreshFromCache = useCallback(() => setRows([...getAccountCache()]), []);
+  //const refreshFromCache = useCallback(() => setRows([...getAccountCache()]), []);
+
+  const refreshFromCache = useCallback(() => {
+    const fresh = getAccountCache();
+    setRows((prev) => {
+      if (
+        prev.length === fresh.length &&
+        prev.every((r, i) => {
+          const f = fresh[i];
+          return (
+            r.id === f.id &&
+            r.name === f.name &&
+            r.address === f.address &&
+            r.mobile === f.mobile &&
+            r.openingBalance === f.openingBalance
+          );
+        })
+      ) {
+        return prev;
+      }
+      return [...fresh];
+    });
+  }, []);
 
   // COLS inside component — Print column needs handlePrint.
   const COLS = useMemo<ColDef<AccountRow>[]>(
@@ -195,78 +217,42 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     opened.current = true;
     openList();
   }, [openList]);
+
   useEffect(() => {
     if (view === "list") onTitle?.("Accounts");
   }, [view, onTitle]);
 
   //  Came back to this tab — restore saved selection, refocus grid
-  useEffect(() => {
-    if (view !== "list") return;
-    function onWindowFocus() {
-      if (savedSelectedId == null) return;
-      const node = gridApi.current?.getRowNode(String(savedSelectedId));
-      if (node) {
-        node.setSelected(true);
-        const idx = node.rowIndex;
-        if (idx != null) gridApi.current?.ensureIndexVisible(idx, "middle");
-        gridWrapRef.current?.focus();
-      }
-    }
-    window.addEventListener("focus", onWindowFocus);
-    return () => window.removeEventListener("focus", onWindowFocus);
-  }, [view]);
 
-  function saveUiState() {
-    if (!gridApi.current) return;
-    savedFilterModel = gridApi.current.getFilterModel();
-    savedColumnState = gridApi.current.getColumnState(); // order + width + sort
-    const selected = gridApi.current.getSelectedRows();
-    if (selected.length > 0) savedSelectedId = selected[0].id;
-  }
-
-  function restoreUiState(api: GridApi) {
-    if (restored.current) return;
-    if (savedFilterModel) api.setFilterModel(savedFilterModel);
-    if (savedColumnState) {
-      api.applyColumnState({ state: savedColumnState, applyOrder: true }); // restores order + width + sort
-    }
-    // Guard: on first open rows arrive AFTER onGridReady (async sync).
-    // Grid has 0 rows then, so restore is invalid -> warning #88.
-    // Do NOT mark restored yet - retry on onFirstDataRendered when rows exist.
-    const count = api.getDisplayedRowCount();
-    if (count === 0) return;
-    restored.current = true;
-
-    //  If no row selected, select first row. If a row is selected, keep it.
-    // Either way, focus the grid so arrows work immediately.
-    let node = savedSelectedId != null ? api.getRowNode(String(savedSelectedId)) : null;
-
-    if (!node) {
-      node = api.getDisplayedRowAtIndex(0); // first row
-      if (node?.data) savedSelectedId = node.data.id;
-    }
-
-    const idx = node?.rowIndex;
-    if (node && idx != null) {
-      node.setSelected(true);
-      setTimeout(() => api.ensureIndexVisible(idx, "middle"), 50);
-      setTimeout(() => api.ensureIndexVisible(idx, "middle"), 200);
-    }
-    setTimeout(() => gridWrapRef.current?.focus(), 200);
+  // Option-1: always one row selected.
+  // initialState already restored filter/sort/columns/scroll/selection (if any).
+  // This only covers the no-selection cases: first open, deselected, or the
+  // saved row was deleted / filtered out. Called after data exists, so no
+  // 0-row guard / retry needed - onFirstDataRendered + onRowDataUpdated.
+  function ensureFirstRowSelected(api: GridApi) {
+    if (api.getSelectedNodes().length > 0) return;
+    if (api.getDisplayedRowCount() === 0) return;
+    const node = api.getDisplayedRowAtIndex(0);
+    if (!node) return;
+    node.setSelected(true);
+    const idx = node.rowIndex;
+    if (idx != null) api.ensureIndexVisible(idx, "middle");
   }
 
   function handleResetColumns() {
-    savedFilterModel = null;
-    savedColumnState = null;
-    savedSelectedId = null;
+    savedGridState = null;
     gridApi.current?.resetColumnState();
     gridApi.current?.setFilterModel(null);
     gridApi.current?.deselectAll();
     refreshFromCache();
+    // onRowDataUpdated fires after refreshFromCache -> ensureFirstRowSelected runs.
+    // If it does not (rows unchanged), select first row directly.
+    if (gridApi.current) ensureFirstRowSelected(gridApi.current);
   }
 
   function handleNew() {
-    saveUiState();
+    // No explicit save: onStateUpdated already kept savedGridState current,
+    // onGridPreDestroyed saves it once more when the grid unmounts.
     setEditing(null);
     onTitle?.("New Account");
     setView("new");
@@ -275,16 +261,15 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   // Single open function — used by double-click AND Enter key.
   // Edit = syncCache() FIRST, then open from cache. Covers update + delete by other user.
   async function openEdit(id: number) {
-    saveUiState();
-    savedEditingId = id;
-    savedSelectedId = id;
+    // Selection is already in savedGridState via onStateUpdated.
     setLoading(true);
     try {
       await syncAccounts(storenumber);
-      refreshFromCache();
+
       const fresh = getAccountCache().find((a) => a.id === id);
       if (!fresh) {
         onToast("This account was deleted by another user", "error");
+        refreshFromCache();
         return;
       }
       setEditing(fresh);
@@ -365,7 +350,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     setEditing(null);
     onTitle?.("Accounts");
     setView("list");
-    restored.current = false; // allow restore on next mount of grid
+    // Grid remounts with initialState={savedGridState}; no manual restore.
     refreshFromCache();
   }
 
@@ -396,22 +381,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
         </button>
         <span className="accounts-query-count">{rows.length} accounts</span>
       </div>
-      <div
-        className="accounts-grid"
-        ref={gridWrapRef}
-        tabIndex={0}
-        onKeyDown={handleGridKeyDown}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            //  Save BEFORE wipe — memory survives, highlight does not
-            const selected = gridApi.current?.getSelectedRows();
-            if (selected && selected.length > 0) {
-              savedSelectedId = selected[0].id;
-            }
-            gridApi.current?.deselectAll();
-            //  Do NOT set savedSelectedId = null here — that was the bug
-          }
-        }}>
+      <div className="accounts-grid" ref={gridWrapRef} tabIndex={0} onKeyDown={handleGridKeyDown}>
         <AgGridReact<AccountRow>
           theme={mytheme}
           rowData={rows}
@@ -421,24 +391,37 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
           headerHeight={35}
           getRowId={(p) => String(p.data.id)}
           suppressCellFocus={true} //  No cell border, no cell-to-cell movement, no header highlight
+          suppressHeaderFocus={true}
           suppressDragLeaveHidesColumns={true} // drag header outside does NOT hide column
           suppressRowHoverHighlight={true}
           suppressColumnMoveAnimation={true}
+          initialState={savedGridState ?? undefined}
           onGridReady={(e) => {
             gridApi.current = e.api;
-            restoreUiState(e.api);
           }}
-          onFirstDataRendered={(e) => restoreUiState(e.api)}
-          onRowDataUpdated={(e) => restoreUiState(e.api)} // second chance after Cancel refresh
+          onStateUpdated={(e) => {
+            savedGridState = e.state;
+          }}
+          onGridPreDestroyed={(e) => {
+            savedGridState = e.state;
+          }}
+          onFirstDataRendered={(e) => {
+            ensureFirstRowSelected(e.api);
+            gridWrapRef.current?.focus();
+          }}
+          onRowDataUpdated={(e) => {
+            ensureFirstRowSelected(e.api);
+            // gridApi.current?.refreshCells({ columns: ["serial"], force: true });
+          }}
           animateRows={false} // no slide-up animation on filter - rows snap like old system
           onRowDoubleClicked={handleRowDoubleClick}
           onFilterChanged={() => {
-            savedFilterModel = gridApi.current?.getFilterModel() ?? null;
-            //  Recalculate serials after filter
+            // Filter itself is saved by onStateUpdated.
+            // Recalculate serials after filter
             gridApi.current?.refreshCells({ columns: ["serial"], force: true });
           }}
           onSortChanged={(e) => {
-            saveUiState(); // saves full column state, not just sort
+            // Sort itself is saved by onStateUpdated.
             //  Recalculate serials after sort
             e.api.refreshCells({ columns: ["serial"], force: true });
             //  Scroll follows the selected row after sort
@@ -446,17 +429,10 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
             const idx = selected[0]?.rowIndex;
             if (idx != null) e.api.ensureIndexVisible(idx, "middle");
           }}
-          onColumnMoved={() => saveUiState()} // column position
-          onColumnResized={() => saveUiState()} // field size / width
-          onSelectionChanged={(e) => {
-            //  Save on every click / arrow move. Never clear on unmount deselect.
-            const selected = e.api.getSelectedRows();
-            if (selected.length > 0) savedSelectedId = selected[0].id;
-          }}
           rowSelection={{
             mode: "singleRow",
             checkboxes: false, // no checkbox in rows
-            enableClickSelection: true, // click row = select
+            enableClickSelection: "enableSelection", // click row = select
           }}
         />
       </div>
