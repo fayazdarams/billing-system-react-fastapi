@@ -14,6 +14,7 @@ import LoginCard, { type LoggedInUser } from "./components/credentials/LoginCard
 import MainApp from "./components/MainApp";
 import Toast from "./components/shared/Toast";
 import { getJson, postJson, getApiErrorStatus } from "./lib/api";
+import { syncAccounts } from "./lib/accountsCache";
 import type { ToastItem, ToastVariant } from "./types";
 import "./index.css";
 
@@ -29,9 +30,15 @@ export default function App() {
   const [bkdbDown, setbkdbDown] = useState(false); //bkdbDown - Backend or database is down
 
   // Auto-login: on app load, ask backend if HttpOnly cookie is still valid
+
+  function handleLoginSuccess(loggedInUser: LoggedInUser) {
+    syncAccounts(loggedInUser.storenumber).catch(() => {});
+    setUser(loggedInUser);
+  }
+
   useEffect(() => {
     getJson("/me")
-      .then((data) => setUser(data as LoggedInUser))
+      .then((data) => handleLoginSuccess(data as LoggedInUser))
       .catch((error) => {
         setUser(null);
         if (getApiErrorStatus(error) === 401) setbkdbDown(false);
@@ -159,7 +166,7 @@ export default function App() {
             }}
           />
         ) : (
-          <LoginCard onToast={showToast} onLoginSuccess={setUser} />
+          <LoginCard onToast={showToast} onLoginSuccess={handleLoginSuccess} />
         )}
       </main>
 

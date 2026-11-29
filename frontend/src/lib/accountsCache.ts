@@ -2,7 +2,7 @@
 // Master-data cache for Accounts. Survives unmount (module singleton).
 // No localStorage / IndexedDB - full reload on refresh, as agreed.
 // List = cache. Edit = syncCache() first, then open from cache.
-import { getJson, getApiErrorStatus } from "./api";
+import { getJson } from "./api";
 
 export type AccountRow = {
   id: number;
