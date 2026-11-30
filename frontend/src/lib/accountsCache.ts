@@ -44,6 +44,10 @@ export function removeAccountFromCache(id: number) {
   cache = cache.filter((a) => a.id !== id);
 }
 
+export function isSeeded() {
+  return seeded;
+}
+
 //Fill Cache. If cache already filled update it
 
 export function syncAccounts(storenumber: number): Promise<void> {

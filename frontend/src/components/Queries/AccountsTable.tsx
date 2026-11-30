@@ -34,7 +34,13 @@ ModuleRegistry.registerModules([
 import AccountForm from "../Forms/AccountForm";
 import type { ToastVariant } from "../../types";
 import { getApiErrorStatus, getApiErrorMessage } from "../../lib/api";
-import { getAccountCache, getFreshAccountForEdit, syncAccounts, type AccountRow } from "../../lib/accountsCache";
+import {
+  getAccountCache,
+  getFreshAccountForEdit,
+  syncAccounts,
+  isSeeded,
+  type AccountRow,
+} from "../../lib/accountsCache";
 import "./AccountsTable.css";
 
 type Props = {
@@ -95,7 +101,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   const [view, setView] = useState<"list" | "new" | "edit">("list");
   const [rows, setRows] = useState<AccountRow[]>(() => getAccountCache());
   const [editing, setEditing] = useState<AccountRow | null>(null);
-  const [loading, setLoading] = useState(() => getAccountCache().length === 0);
+  const [loading, setLoading] = useState(() => !isSeeded());
   const opened = useRef(false);
   const gridApi = useRef<GridApi | null>(null);
   const gridWrapRef = useRef<HTMLDivElement | null>(null);
@@ -195,8 +201,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   );
 
   const openList = useCallback(async () => {
-    const needsLoading = getAccountCache().length === 0; // check BEFORE
-    if (needsLoading) setLoading(true);
+    if (!isSeeded()) setLoading(true);
     try {
       await syncAccounts(storenumber);
       refreshFromCache();
@@ -204,7 +209,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
       onToast(getApiErrorMessage(e), "error");
       if (getApiErrorStatus(e) === 401) onSessionExpired();
     } finally {
-      if (needsLoading) setLoading(false);
+      setLoading(false);
     }
   }, [storenumber, onToast, onSessionExpired, refreshFromCache]);
 
