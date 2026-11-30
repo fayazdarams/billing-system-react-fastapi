@@ -1,6 +1,4 @@
-// frontend/src/components/Tables/AccountsTable.tsx (replace existing file)
-// No Bootstrap. AG Grid client-side filtering on cache. No Tailwind.
-// npm i ag-grid-react ag-grid-community  (if not already installed)
+//AG Grid client-side filtering on cache.
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { AgGridReact } from "ag-grid-react";
 
@@ -14,15 +12,13 @@ import {
   NumberFilterModule,
   ScrollApiModule,
   GridStateModule,
+  RenderApiModule,
   themeQuartz,
 } from "ag-grid-community";
 
 import type { ColDef, GridApi, GridState, RowDoubleClickedEvent } from "ag-grid-community";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPrint } from "@fortawesome/free-solid-svg-icons";
-
-// AG Grid v32+ / v36: modules are NOT auto-registered. Without this you get error #200
-// for RowSelection, TextFilter, NumberFilter, SetFilter, ColumnFilter, CellStyle.
 
 ModuleRegistry.registerModules([
   ValidationModule,
@@ -33,11 +29,12 @@ ModuleRegistry.registerModules([
   NumberFilterModule,
   ScrollApiModule,
   GridStateModule,
+  RenderApiModule,
 ]);
 import AccountForm from "../Forms/AccountForm";
 import type { ToastVariant } from "../../types";
 import { getApiErrorStatus, getApiErrorMessage } from "../../lib/api";
-import { getAccountCache, syncAccounts, type AccountRow } from "../../lib/accountsCache";
+import { getAccountCache, getFreshAccountForEdit, syncAccounts, type AccountRow } from "../../lib/accountsCache";
 import "./AccountsTable.css";
 
 type Props = {
@@ -47,15 +44,9 @@ type Props = {
   onSessionExpired: () => void;
 };
 
-// UI state that survives unmount - same idea as data cache.
-// Form itself unmounts (cost 0), grid state is restored on return.
-// One object: filter + sort + column order/width/pinning + scroll + rowSelection.
-// Option-1: always one row selected. If state has no selection (first open,
-// deselected, or saved row deleted/filtered out), first displayed row is selected.
 let savedGridState: GridState | null = null;
-let hasEverMounted = false; // false = very first mount (first-click), true = back from menu
 
-const DEFAULT_COL_DEF = { sortable: true, resizable: false, filterParams: { debounceMs: 0 } }; // AG Grid default is 500ms - that is the felt lag
+const DEFAULT_COL_DEF = { sortable: true, resizable: false, filterParams: { debounceMs: 0 } };
 
 const mytheme = themeQuartz.withParams({
   backgroundColor: "#ffffff",
@@ -104,19 +95,10 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   const [view, setView] = useState<"list" | "new" | "edit">("list");
   const [rows, setRows] = useState<AccountRow[]>(() => getAccountCache());
   const [editing, setEditing] = useState<AccountRow | null>(null);
-  // Grid mounts immediately. If cache is empty, first paint shows the grid's own loading overlay, not No data found.
   const [loading, setLoading] = useState(() => getAccountCache().length === 0);
   const opened = useRef(false);
   const gridApi = useRef<GridApi | null>(null);
-  // Single timing log: Click-to-see-rows.
-  // Start is set ONCE per grid mount: in mount useEffect (Case 1 + Case 3)
-  // and in handleBack (Case 2). Never in render, never reset by a re-render.
-  // End is in onFirstDataRendered only. gridReady / rowDataUpdated logs removed.
-  const mountT0 = useRef(performance.now());
-  const mountLabel = useRef("first-click"); // first-click | back-from-form | back-from-menu
   const gridWrapRef = useRef<HTMLDivElement | null>(null);
-  const syncDoneT = useRef(0);
-  const gridReadyT = useRef(0);
 
   const refreshFromCache = useCallback(() => {
     const fresh = getAccountCache();
@@ -143,7 +125,6 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   // COLS inside component — Print column needs handlePrint.
   const COLS = useMemo<ColDef<AccountRow>[]>(
     () => [
-      // 1. Serial — display position only, never sorts, recalculates on sort/filter
       {
         headerName: "#",
         colId: "serial",
@@ -153,8 +134,6 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
         sortable: false,
         filter: false,
         cellStyle: { textAlign: "right" },
-        // rowIndex is already the displayed position after sort + filter.
-        // No walk over all rows: O(1) per row, not O(n^2).
         valueGetter: (p) => (p.node?.rowIndex ?? -1) + 1,
       },
       // 2. Name
@@ -215,27 +194,23 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     [],
   );
 
-  // Open list = syncCache() - seed once, delta afterwards. No GET /accounts every time.
   const openList = useCallback(async () => {
-    setLoading(true);
+    const needsLoading = getAccountCache().length === 0; // check BEFORE
+    if (needsLoading) setLoading(true);
     try {
       await syncAccounts(storenumber);
-      syncDoneT.current = performance.now();
       refreshFromCache();
     } catch (e) {
       onToast(getApiErrorMessage(e), "error");
       if (getApiErrorStatus(e) === 401) onSessionExpired();
     } finally {
-      setLoading(false);
+      if (needsLoading) setLoading(false);
     }
   }, [storenumber, onToast, onSessionExpired, refreshFromCache]);
 
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    mountLabel.current = hasEverMounted ? "back-from-menu" : "first-click";
-    hasEverMounted = true;
-    mountT0.current = performance.now();
     openList();
   }, [openList]);
 
@@ -243,48 +218,23 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     if (view === "list") onTitle?.("Accounts");
   }, [view, onTitle]);
 
-  // Option-1: always one row selected.
-  // initialState already restored filter/sort/columns/scroll/selection (if any).
-  // This only covers the no-selection cases: first open, deselected, or the
-  // saved row was deleted / filtered out. Called after data exists, so no
-  // 0-row guard / retry needed - onFirstDataRendered + onRowDataUpdated.
   function ensureFirstRowSelected(api: GridApi) {
-    if (api.getSelectedNodes().length > 0) return;
+    //if (api.getSelectedNodes().length > 0) return;
+    //Commented above line - Following one is faster - no nodes travelling
+    if (Array.isArray(savedGridState?.rowSelection) && savedGridState.rowSelection.length > 0) return;
     if (api.getDisplayedRowCount() === 0) return;
-    const node = api.getDisplayedRowAtIndex(0);
-    if (!node) return;
-    node.setSelected(true);
-    const idx = node.rowIndex;
-    if (idx != null) api.ensureIndexVisible(idx, "middle");
-  }
-
-  function handleResetColumns() {
-    savedGridState = null;
-    gridApi.current?.resetColumnState();
-    gridApi.current?.setFilterModel(null);
-    gridApi.current?.deselectAll();
-    refreshFromCache();
-    // onRowDataUpdated fires after refreshFromCache -> ensureFirstRowSelected runs.
-    // If it does not (rows unchanged), select first row directly.
-    if (gridApi.current) ensureFirstRowSelected(gridApi.current);
+    api.getDisplayedRowAtIndex(0)?.setSelected(true);
   }
 
   function handleNew() {
-    // No explicit save: onStateUpdated already kept savedGridState current,
-    // onGridPreDestroyed saves it once more when the grid unmounts.
     setEditing(null);
     onTitle?.("New Account");
     setView("new");
   }
 
-  // Single open function — used by double-click AND Enter key.
-  // Edit = syncCache() FIRST, then open from cache. Covers update + delete by other user.
   async function openEdit(id: number) {
-    // Selection is already in savedGridState via onStateUpdated.
-    setLoading(true);
     try {
-      await syncAccounts(storenumber);
-      const fresh = getAccountCache().find((a) => a.id === id);
+      const fresh = await getFreshAccountForEdit(storenumber, id);
       if (!fresh) {
         onToast("This account was deleted by another user", "error");
         refreshFromCache();
@@ -296,8 +246,6 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
       if (getApiErrorStatus(err) === 401) onSessionExpired();
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -359,14 +307,11 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   async function handleBack() {
     setEditing(null);
     onTitle?.("Accounts");
-    mountLabel.current = "back-from-form";
-    mountT0.current = performance.now();
     setView("list");
-    refreshFromCache();
+    refreshFromCache(); //Show existing data (Instant)
     try {
       await syncAccounts(storenumber);
-      syncDoneT.current = performance.now();
-      refreshFromCache();
+      refreshFromCache(); //Show updated Data
     } catch (e) {
       onToast(getApiErrorMessage(e), "error");
       if (getApiErrorStatus(e) === 401) onSessionExpired();
@@ -392,12 +337,6 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
         <button type="button" className="primary-button" onClick={handleNew}>
           New Account
         </button>
-        <button type="button" className="secondary-button" onClick={openList} disabled={loading}>
-          {"Refresh"}
-        </button>
-        <button type="button" className="secondary-button" onClick={handleResetColumns}>
-          Reset Columns
-        </button>
         <span className="accounts-query-count">{rows.length} accounts</span>
       </div>
       <div className="accounts-grid" ref={gridWrapRef} tabIndex={0} onKeyDown={handleGridKeyDown}>
@@ -418,7 +357,6 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
           initialState={savedGridState ?? undefined}
           onGridReady={(e) => {
             gridApi.current = e.api;
-            gridReadyT.current = performance.now();
           }}
           onStateUpdated={(e) => {
             savedGridState = e.state;
@@ -429,38 +367,18 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
           onFirstDataRendered={(e) => {
             ensureFirstRowSelected(e.api);
             gridWrapRef.current?.focus();
-            const total = performance.now() - mountT0.current;
-            console.log(
-              "case:",
-              mountLabel.current,
-              "total:",
-              total.toFixed(0),
-              "ms",
-              "| mount->gridReady:",
-              (gridReadyT.current - mountT0.current).toFixed(0),
-              "| gridReady->firstData:",
-              (performance.now() - gridReadyT.current).toFixed(0),
-              "| mount->syncDone:",
-              (syncDoneT.current - mountT0.current).toFixed(0),
-              "| rows:",
-              e.api.getDisplayedRowCount(),
-            );
           }}
           onRowDataUpdated={(e) => {
             ensureFirstRowSelected(e.api);
+            gridApi.current?.refreshCells({ columns: ["serial"], force: true });
           }}
           animateRows={false} // no slide-up animation on filter - rows snap like old system
           onRowDoubleClicked={handleRowDoubleClick}
           onFilterChanged={() => {
-            // Filter itself is saved by onStateUpdated.
-            // Recalculate serials after filter
-            //gridApi.current?.refreshCells({ columns: ["serial"], force: true });
+            gridApi.current?.refreshCells({ columns: ["serial"], force: true });
           }}
           onSortChanged={(e) => {
-            // Sort itself is saved by onStateUpdated.
-            //  Recalculate serials after sort
-            //e.api.refreshCells({ columns: ["serial"], force: true });
-            //  Scroll follows the selected row after sort
+            e.api.refreshCells({ columns: ["serial"], force: true });
             const selected = e.api.getSelectedNodes();
             const idx = selected[0]?.rowIndex;
             if (idx != null) e.api.ensureIndexVisible(idx, "middle");

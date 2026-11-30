@@ -146,7 +146,15 @@ class AccountIn(BaseModel):
             raise ValueError("Type must be Cr or Dr")
         return v
 
+# ---- Columns: _COLS_LIST is the single source of truth, _COLS is derived ----
+_COLS_LIST = ["id", "storenumber", "name", "address", "mobile", "whatsapp", "email", "aadhar", "gstin", "pan", "opening_balance", "opening_balance_type", "category", "created_at", "updated_at"]
+_COLS = ", ".join(_COLS_LIST)
+
 def _row_to_dict(r) -> dict:
+    # dict -> list in _COLS_LIST order, so the rest of the function stays unchanged
+    if isinstance(r, dict):
+        r = [r.get(c) for c in _COLS_LIST]
+
     return {
         "id": r[0], "storenumber": r[1], "name": r[2], "address": r[3],
         "mobile": r[4], "whatsapp": r[5], "email": r[6], "aadhar": r[7],
@@ -155,8 +163,6 @@ def _row_to_dict(r) -> dict:
         "createdAt": r[13].isoformat() if r[13] else None,
         "updatedAt": r[14].isoformat() if r[14] else None,
     }
-
-_COLS = "id, storenumber, name, address, mobile, whatsapp, email, aadhar, gstin, pan, opening_balance, opening_balance_type, category, created_at, updated_at"
 
 # ---- Create: INSERT account + INSERT mutation 'insert', same transaction ----
 @router.post("", status_code=201)
@@ -193,25 +199,47 @@ def create_account(data: AccountIn, db=Depends(get_tenant_db)):
         handle_db_error(e)
 
 
-# Fetch only latest mutations per entity 
 @router.get("/mutations")
-def list_mutations(entity: str, since_id: int = 0, storenumber: int = 1, db=Depends(get_tenant_db)):
+def list_mutations(
+    storenumber: int,  # <-- required, no default, FastAPI returns 422 if missing
+    entity: str | None = None,
+    since_id: int | None = None,
+    entityKey: int | None = None,
+    db=Depends(get_tenant_db)
+):
     eng, _ = db
-    if entity not in ("accounts", "items"):
-        raise HTTPException(status_code=400, detail="Invalid entity")
+
+    # storenumber is ALWAYS here, never optional
+    conditions = ["storenumber = :sn"]
+    params = {"sn": storenumber}
+
+    if entity is not None:
+        conditions.append("entity = :entity")
+        params["entity"] = entity
+
+    if since_id is not None:
+        conditions.append("id > :since")
+        params["since"] = since_id
+
+    if entityKey is not None:
+        conditions.append("entity_key = :ek")
+        params["ek"] = entityKey
+
+    where_sql = "WHERE " + " AND ".join(conditions)
+
     try:
         with eng.connect() as conn:
             rows = conn.execute(
-                text("""
+                text(f"""
                     SELECT * FROM (
-                                    SELECT DISTINCT ON (entity_key) id, entity_key, action
-                                    FROM mutations
-                                    WHERE entity = :entity AND storenumber = :sn AND id > :since
-                                    ORDER BY entity_key, id DESC
+                        SELECT DISTINCT ON (entity_key) id, entity_key, action
+                        FROM mutations
+                        {where_sql}
+                        ORDER BY entity_key, id DESC
                     ) latest
                     ORDER BY id
                 """),
-                {"entity":entity,"sn": storenumber, "since": since_id},
+                params,
             ).fetchall()
             return [
                 {"id": r[0], "entityKey": r[1], "action": r[2]}
@@ -220,36 +248,31 @@ def list_mutations(entity: str, since_id: int = 0, storenumber: int = 1, db=Depe
     except SQLAlchemyError as e:
         handle_db_error(e)
 
-
-# List Accounts: if id is null fetch all accounts
-# if one are multiple ids fetch that/those prticular accounts
+# id not specified : Get all accounts
+# id specified : Get specified account
 
 @router.get("")
 def list_accounts(
     storenumber: int = 1,
-    ids: str | None = None,   # None = all, "5,7" = only those
+    account_id: int | None = None,  # None = all, 5 = only #5
     db=Depends(get_tenant_db),
 ):
     eng, _ = db
     try:
         with eng.connect() as conn:
-            # Batch case: ids="5,7" -> [5, 7]
-            id_list = None
-            if ids is not None:
-                id_list = [int(x) for x in ids.split(",") if x.strip().isdigit()]
-                if not id_list:
-                    return {"accounts": [], "lastMutationId": 0}
+            conditions = ["storenumber = :sn"]
+            params: dict = {"sn": storenumber}
 
-            if id_list is not None:
-                rows = conn.execute(
-                    text(f"SELECT {_COLS} FROM accounts WHERE storenumber = :sn AND id = ANY(:ids) ORDER BY id"),
-                    {"sn": storenumber, "ids": id_list},
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    text(f"SELECT {_COLS} FROM accounts WHERE storenumber = :sn ORDER BY id"),
-                    {"sn": storenumber},
-                ).fetchall()
+            if account_id is not None:
+                conditions.append("id = :id")
+                params["id"] = account_id
+
+            where_sql = "WHERE " + " AND ".join(conditions)
+
+            rows = conn.execute(
+                text(f"SELECT {_COLS} FROM accounts {where_sql} ORDER BY id"),
+                params,
+            ).fetchall()
 
             last_id = conn.execute(
                 text("SELECT COALESCE(MAX(id), 0) FROM mutations WHERE entity = 'accounts' AND storenumber = :sn"),
@@ -262,21 +285,69 @@ def list_accounts(
 
 
 
-# ---- Get one ----
-@router.get("/{account_id}")
-def get_account(account_id: int, storenumber: int = 1, db=Depends(get_tenant_db)):
+# entityKey not specified : Get all mutated accounts since mutationid since_id
+# entityKey specified: Get specified mutated account since mutationid since_id
+@router.get("/delta")
+def list_delta(
+    storenumber: int,
+    since_id: int = 0,
+    entityKey: int | None = None,
+    db=Depends(get_tenant_db),
+):
     eng, _ = db
+
+    conditions = [
+        "m.entity = 'accounts'",
+        "m.storenumber = :sn",
+        "m.id > :since",
+    ]
+    params: dict = {"sn": storenumber, "since": since_id}
+
+    if entityKey is not None:
+        conditions.append("m.entity_key = :ek")
+        params["ek"] = entityKey
+
+    where_sql = "WHERE " + " AND ".join(conditions)
+
     try:
         with eng.connect() as conn:
-            row = conn.execute(
-                text(f"SELECT {_COLS} FROM accounts WHERE id = :id AND storenumber = :sn"),
-                {"id": account_id, "sn": storenumber},
-            ).first()
+            rows = conn.execute(
+                text(f"""
+                    SELECT * FROM (
+                        SELECT DISTINCT ON (m.entity_key)
+                            m.id AS mutation_id,
+                            m.entity_key AS entity_key,
+                            m.action AS action,
+                            {", ".join(f"a.{c} AS {c}" for c in _COLS_LIST)}
+                        FROM mutations m
+                        LEFT JOIN accounts a
+                          ON a.id = m.entity_key
+                         AND a.storenumber = m.storenumber
+                        {where_sql}
+                        ORDER BY m.entity_key, m.id DESC
+                    ) latest
+                    ORDER BY mutation_id
+                """),
+                params,
+            ).fetchall()
+
+            delta = []
+                      
+            for r in rows:
+                d = dict(r._mapping)
+                # Deleted: LEFT JOIN found no account, a.* is all NULL
+                if d["action"] == "delete" or d.get("id") is None:
+                    delta.append({
+                        "id": d["entity_key"],
+                        "action": "delete",
+                    })
+                else:
+                    delta.append(_row_to_dict(d))  # pure account, no extra fields
+            last_id = rows[-1].mutation_id if rows else since_id
+
+            return {"delta": delta, "lastMutationId": last_id}
     except SQLAlchemyError as e:
         handle_db_error(e)
-    if not row:
-        raise HTTPException(404, "Account not found")
-    return _row_to_dict(row)
 
 # ---- Update: UPDATE account + INSERT mutation 'update', same transaction ----
 @router.put("/{account_id}")

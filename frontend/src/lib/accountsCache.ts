@@ -1,7 +1,5 @@
-// frontend/src/lib/accountsCache.ts
-// Master-data cache for Accounts. Survives unmount (module singleton).
-// No localStorage / IndexedDB - full reload on refresh, as agreed.
-// List = cache. Edit = syncCache() first, then open from cache.
+//Cache for account Master
+
 import { getJson } from "./api";
 
 export type AccountRow = {
@@ -22,7 +20,7 @@ export type AccountRow = {
   updatedAt: string | null;
 };
 
-type Mutation = { id: number; entityKey: number; action: "insert" | "update" | "delete" };
+type DeltaRow = AccountRow | { id: number; action: "delete" };
 
 // Module state - NOT React state. Keeps data when AccountsTable unmounts.
 let cache: AccountRow[] = [];
@@ -46,8 +44,8 @@ export function removeAccountFromCache(id: number) {
   cache = cache.filter((a) => a.id !== id);
 }
 
-// One function, used in 2 places: openQueryForm() and openForEdit(id).
-// Seed once with GET /accounts, afterwards only delta via GET /mutations.
+//Fill Cache. If cache already filled update it
+
 export function syncAccounts(storenumber: number): Promise<void> {
   if (syncing) return syncing;
   syncing = (async () => {
@@ -59,37 +57,48 @@ export function syncAccounts(storenumber: number): Promise<void> {
       return;
     }
 
-    const mutations: Mutation[] = await getJson(
-      `/accounts/mutations?entity=accounts&since_id=${lastMutationId}&storenumber=${storenumber}`,
-    );
-    if (mutations.length === 0) return;
+    const res = await getJson(`/accounts/delta?since_id=${lastMutationId}&storenumber=${storenumber}`);
+    const delta: DeltaRow[] = res.delta ?? [];
+    if (delta.length === 0) return;
 
-    const ids = mutations.filter((m) => m.action !== "delete").map((m) => m.entityKey);
-
-    let byId = new Map<number, AccountRow>();
-    if (ids.length > 0) {
-      const res = await getJson(`/accounts?storenumber=${storenumber}&ids=${ids.join(",")}`);
-      const rows: AccountRow[] = res.accounts ?? res;
-      byId = new Map(rows.map((r) => [r.id, r]));
-    }
-
-    // Process IN ORDER (query returns ORDER BY id)
-    for (const m of mutations) {
-      if (m.action === "delete") {
-        removeAccountFromCache(m.entityKey);
+    // Process IN ORDER (backend returns ORDER BY mutation_id)
+    for (const d of delta) {
+      if ("action" in d && d.action === "delete") {
+        removeAccountFromCache(d.id);
       } else {
-        const fresh = byId.get(m.entityKey);
-        if (fresh) upsertAccountInCache(fresh);
-        else removeAccountFromCache(m.entityKey); // gone after its mutation
+        upsertAccountInCache(d as AccountRow);
       }
     }
-
-    // Mutations are ORDER BY id, so last one is the max.
-    // Max of latest-per-key = max of ALL mutations > old since_id,
-    // because the overall max id belongs to some key, and that key's latest IS that max.
-    lastMutationId = mutations[mutations.length - 1].id;
+    lastMutationId = res.lastMutationId;
   })().finally(() => {
     syncing = null;
   });
   return syncing;
+}
+
+export async function getFreshAccountForEdit(storenumber: number, id: number): Promise<AccountRow | null> {
+  if (syncing) {
+    await syncing;
+    return cache.find((a) => a.id === id) ?? null;
+  }
+
+  // 1 hit: mutation + fresh account together, filtered to this id
+  const res = await getJson(`/accounts/delta?since_id=${lastMutationId}&storenumber=${storenumber}&entityKey=${id}`);
+  const delta: DeltaRow[] = res.delta ?? [];
+  const d = delta[0];
+
+  if (!d) {
+    return cache.find((a) => a.id === id) ?? null;
+  }
+
+  if ("action" in d && d.action === "delete") {
+    removeAccountFromCache(id);
+    return null;
+  }
+
+  const fresh = d as AccountRow;
+  upsertAccountInCache(fresh);
+  return fresh;
+
+  // lastMutationId NOT updated here beacuse We are fetching only one mutated account here
 }
