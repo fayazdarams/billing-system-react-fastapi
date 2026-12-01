@@ -13,6 +13,7 @@ import {
   ScrollApiModule,
   GridStateModule,
   RenderApiModule,
+  //PaginationModule,
   themeQuartz,
 } from "ag-grid-community";
 
@@ -30,6 +31,7 @@ ModuleRegistry.registerModules([
   ScrollApiModule,
   GridStateModule,
   RenderApiModule,
+  //PaginationModule,
 ]);
 import AccountForm from "../Forms/AccountForm";
 import type { ToastVariant } from "../../types";
@@ -55,27 +57,29 @@ let savedGridState: GridState | null = null;
 const DEFAULT_COL_DEF = { sortable: true, resizable: false, filterParams: { debounceMs: 0 } };
 
 const mytheme = themeQuartz.withParams({
-  backgroundColor: "#ffffff",
-  foregroundColor: "#1a1a1a",
-  fontFamily: "serif",
-  headerFontFamily: "Brush Script MT",
-  cellFontFamily: "monospace",
-  spacing: 4,
-  fontSize: 15,
-  wrapperBorder: { width: 1, style: "solid", color: "#d0d0d0" },
-  rowBorder: { width: 1, style: "solid", color: "#d0d0d0" },
-  columnBorder: { width: 1, style: "solid", color: "#d0d0d0" },
+  //backgroundColor: "white",
+  //foregroundColor: "black",
+
+  wrapperBorder: { width: 1, style: "solid", color: "#a4a6a8" },
   headerBackgroundColor: "#faf8f5",
+  headerFontFamily: "Poppins",
   headerFontSize: 15,
-  headerRowBorder: { width: 2, style: "solid", color: "red" },
+  headerRowBorder: { width: 1, style: "solid", color: "#a4a6a8" },
   headerColumnBorder: { width: 1, style: "solid", color: "#d0d0d0" },
   headerColumnBorderHeight: "100%",
   headerColumnResizeHandleColor: "transparent", //Hide it
   headerColumnResizeHandleHeight: "25%",
   headerColumnResizeHandleWidth: "5px",
+
+  fontFamily: "Poppins",
+  fontSize: 15,
+  spacing: 4,
+
+  rowBorder: { width: 1, style: "solid", color: "#d0d0d0" },
   selectedRowBackgroundColor: "rgba(2, 127, 185, 0.6)",
-  oddRowBackgroundColor: "#8881",
-  popupShadow: { radius: 10, spread: 1, color: "red" },
+  //oddRowBackgroundColor: "white",
+  columnBorder: { width: 1, style: "solid", color: "#d0d0d0" },
+  popupShadow: { radius: 5, spread: 1, color: "#6e6f70" },
   scrollbarWidth: "thin",
   focusShadow: "none",
 });
@@ -330,6 +334,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
       <div className="accounts-grid" ref={gridWrapRef} tabIndex={0} onKeyDown={handleGridKeyDown}>
         <AgGridReact<AccountRow>
           theme={mytheme}
+          //pagination={true}
           rowData={rows}
           columnDefs={COLS}
           defaultColDef={DEFAULT_COL_DEF}
@@ -357,7 +362,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
             ensureFirstRowSelected(e.api);
             gridApi.current?.refreshCells({ columns: ["serial"], force: true });
           }}
-          animateRows={false} // no slide-up animation on filter - rows snap like old system
+          animateRows={false} // no slide-up animation on filter/sort
           onRowDoubleClicked={handleRowDoubleClick}
           onStateUpdated={(e) => {
             savedGridState = e.state;

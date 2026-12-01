@@ -349,7 +349,7 @@ export default function MainApp({
           ) : (
             <div className="placeholder">
               <h1>{contentTitle}</h1>
-              <p>Form / list / report will open here.</p>
+              <p>Comming Soon!!</p>
             </div>
           )}
         </main>
