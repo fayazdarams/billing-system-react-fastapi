@@ -175,7 +175,7 @@ export default function App() {
         <div className="offline-overlay" role="alert">
           <div className="offline-box">
             <h2>No internet Connection!</h2>
-            <p>Check your connection and try again. Your login form will stay here.</p>
+            <p>Please connect. we will stay here.</p>
           </div>
         </div>
       )}

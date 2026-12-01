@@ -109,19 +109,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   const refreshFromCache = useCallback(() => {
     const fresh = getAccountCache();
     setRows((prev) => {
-      if (
-        prev.length === fresh.length &&
-        prev.every((r, i) => {
-          const f = fresh[i];
-          return (
-            r.id === f.id &&
-            r.name === f.name &&
-            r.address === f.address &&
-            r.mobile === f.mobile &&
-            r.openingBalance === f.openingBalance
-          );
-        })
-      ) {
+      if (prev.length === fresh.length && prev.every((r, i) => r === fresh[i])) {
         return prev;
       }
       return [...fresh];
@@ -201,7 +189,6 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   );
 
   const openList = useCallback(async () => {
-    if (!isSeeded()) setLoading(true);
     try {
       await syncAccounts(storenumber);
       refreshFromCache();
@@ -306,14 +293,10 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     }
   }
 
-  // ONLY exit back to list - Cancel. Save stays in the form.
-  // Sync once here, so Cancel also picks up other users' changes made while form was open.
-  // On sync failure, toast - no upsert fallback: one saved row cannot represent many accounts.
   async function handleBack() {
     setEditing(null);
     onTitle?.("Accounts");
     setView("list");
-    refreshFromCache(); //Show existing data (Instant)
     try {
       await syncAccounts(storenumber);
       refreshFromCache(); //Show updated Data
@@ -360,14 +343,11 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
           suppressRowHoverHighlight={true}
           suppressColumnMoveAnimation={true}
           initialState={savedGridState ?? undefined}
-          onGridReady={(e) => {
-            gridApi.current = e.api;
-          }}
-          onStateUpdated={(e) => {
-            savedGridState = e.state;
-          }}
           onGridPreDestroyed={(e) => {
             savedGridState = e.state;
+          }}
+          onGridReady={(e) => {
+            gridApi.current = e.api;
           }}
           onFirstDataRendered={(e) => {
             ensureFirstRowSelected(e.api);
@@ -379,6 +359,9 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
           }}
           animateRows={false} // no slide-up animation on filter - rows snap like old system
           onRowDoubleClicked={handleRowDoubleClick}
+          onStateUpdated={(e) => {
+            savedGridState = e.state;
+          }}
           onFilterChanged={() => {
             gridApi.current?.refreshCells({ columns: ["serial"], force: true });
           }}

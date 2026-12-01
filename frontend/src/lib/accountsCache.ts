@@ -29,7 +29,7 @@ let seeded = false;
 let syncing: Promise<void> | null = null;
 
 export function getAccountCache() {
-  return cache;
+  return [...cache];
 }
 export function getLastMutationId() {
   return lastMutationId;
@@ -37,9 +37,14 @@ export function getLastMutationId() {
 
 export function upsertAccountInCache(row: AccountRow) {
   const i = cache.findIndex((a) => a.id === row.id);
-  if (i >= 0) cache[i] = row;
-  else cache = [...cache, row].sort((a, b) => a.id - b.id);
+  if (i >= 0) {
+    // New array, new object for changed row, same objects for others
+    cache = cache.map((a) => (a.id === row.id ? { ...a, ...row } : a));
+  } else {
+    cache = [...cache, row].sort((a, b) => a.id - b.id);
+  }
 }
+
 export function removeAccountFromCache(id: number) {
   cache = cache.filter((a) => a.id !== id);
 }
