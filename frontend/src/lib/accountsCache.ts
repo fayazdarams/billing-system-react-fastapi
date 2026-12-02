@@ -15,9 +15,6 @@ export type AccountRow = {
   pan: string | null;
   openingBalance: string;
   openingBalanceType: string;
-  category: string;
-  createdAt: string | null;
-  updatedAt: string | null;
 };
 
 type DeltaRow = AccountRow | { id: number; action: "delete" };
@@ -59,14 +56,16 @@ export function syncAccounts(storenumber: number): Promise<void> {
   if (syncing) return syncing;
   syncing = (async () => {
     if (!seeded) {
-      const res = await getJson(`/accounts?storenumber=${storenumber}`);
-      cache = res.accounts ?? res;
+      const res = await getJson(`/sync/allData?storenumber=${storenumber}&entity=accounts`);
+      cache = res.rows ?? res;
       lastMutationId = res.lastMutationId ?? 0;
       seeded = true;
       return;
     }
 
-    const res = await getJson(`/accounts/delta?since_id=${lastMutationId}&storenumber=${storenumber}`);
+    const res = await getJson(
+      `/sync/mutatedData?storenumber=${storenumber}&entity=accounts&since_id=${lastMutationId}`,
+    );
     const delta: DeltaRow[] = res.delta ?? [];
     if (delta.length === 0) return;
 
@@ -92,7 +91,10 @@ export async function getFreshAccountForEdit(storenumber: number, id: number): P
   }
 
   // 1 hit: mutation + fresh account together, filtered to this id
-  const res = await getJson(`/accounts/delta?since_id=${lastMutationId}&storenumber=${storenumber}&entityKey=${id}`);
+
+  const res = await getJson(
+    `/sync/mutatedData?storenumber=${storenumber}&entity=accounts&since_id=${lastMutationId}&entityKey=${id}`,
+  );
   const delta: DeltaRow[] = res.delta ?? [];
   const d = delta[0];
 

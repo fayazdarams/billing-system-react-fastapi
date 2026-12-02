@@ -3,12 +3,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import test_connection
 from app.routers.auth import router as auth_router
 from app.erp.routers.accounts import router as accounts_router
-
+from app.erp.routers.sync import router as sync_router
 
 app = FastAPI(title="Billing API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],   # for now allow all, after you have frontend URL, we will lock it down
+    allow_origins=["http://localhost:4173"],   # for now allow all, after you have frontend URL, we will lock it down
     allow_origin_regex="https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
@@ -17,6 +17,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(accounts_router)
+app.include_router(sync_router)
 
 @app.get("/")
 def root():
