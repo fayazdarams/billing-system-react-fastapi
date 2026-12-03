@@ -8,7 +8,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database import engine
 from app.services.security import hash_password, check_password
 from app.services.email import send_otp_email
+from app.services.tenant import get_tenant_db
 from app.db_errors import handle_db_error
+
 
 router = APIRouter()
 
@@ -258,19 +260,26 @@ def _get_login_user(conn, username: str):
         return None, None, None
     return row[0], row[1], row[2]
 
-def _cleanup():
+def _cleanup_auth():
+    
     try:
-        with engine.begin() as conn:  # <-- separate transaction, commits on exit
+        with engine.begin() as conn:  
             conn.execute(text("DELETE FROM password_reset WHERE valid_upto < NOW()"))
             conn.execute(text("DELETE FROM session WHERE valid_upto < NOW()"))
     except SQLAlchemyError as e:
-        # Ignore, but LOG it - otherwise you will never know
-        # if the column name is wrong again
-        print(f"cleanup failed: {e}")
+        print(f"cleanup auth failed: {e}")
+
+def _cleanup_tenant(tenant_eng):
+    # tenant DB only - needs the store's engine
+    try:
+        with tenant_eng.begin() as conn:
+            conn.execute(text("DELETE FROM mutations WHERE created_at < now() - interval '3 days'"))
+    except SQLAlchemyError as e:
+        print(f"cleanup tenant failed: {e}")
 
 @router.post("/login")
 def login(data: LoginIn, response: Response):
-    _cleanup() 
+    
     try:
         with engine.begin() as conn:
             user_id, password_hash, valid_upto = _get_login_user(conn, data.username)
@@ -338,15 +347,25 @@ def me(session_id: str | None = Cookie(default=None)):
 @router.post("/logout")
 def logout(response: Response, session_id: str | None = Cookie(default=None)):
     if session_id:
+        tenant_eng = None
+        try:
+            tenant_eng, _ = get_tenant_db(session_id)
+        except Exception as e:
+            print(f"logout get_tenant_db failed: {e}")
+
         try:
             with engine.begin() as conn:
                 conn.execute(
                     text("DELETE FROM session WHERE session_value = :sid"),
                     {"sid": session_id},
                 )
-        except SQLAlchemyError:
-            # Logout should succeed even if DB is down.
-            # Swallow any DB error here, not just OperationalError.
-            pass
+        except Exception as e:
+            print(f"logout delete session failed: {e}")
+
+        _cleanup_auth()
+
+        if tenant_eng is not None:
+            _cleanup_tenant(tenant_eng)
+    
     response.delete_cookie(key="session_id", path="/")
     return {"message": "Logged out"}

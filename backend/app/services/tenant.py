@@ -53,14 +53,15 @@ def get_current_user_id(session_id: str | None = Cookie(default=None)) -> int:
                 text("SELECT user_id FROM session WHERE session_value = :sid AND valid_upto > now()"),
                 {"sid": session_id},
             ).first()
+            if not row:
+                raise HTTPException(401, "Session expired. Please login again.")
+            return row[0]
     except SQLAlchemyError as e:
         # Same: Auth DB error, not session expired
         # Don't convert all errors to 401. 503 / 500 must stay 503 / 500.
         handle_db_error(e)
 
-    if not row:
-        raise HTTPException(401, "Session expired. Please login again.")
-    return row[0]
+
 
 def get_tenant_db(session_id: str | None = Cookie(default=None)):
     user_id = get_current_user_id(session_id)
