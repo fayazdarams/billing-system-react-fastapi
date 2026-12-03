@@ -254,27 +254,44 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
   //  Row-only keyboard navigation. No cell focus at all.
   // Up / Down moves the whole-row highlight. Left / Right do nothing.
   // Up on first row = nothing. Down on last row = nothing. Stop, no wrap.
-  function moveSelection(delta: -1 | 1) {
+  function moveSelection(delta: number) {
     const api = gridApi.current;
     if (!api) return;
     const count = api.getDisplayedRowCount();
     if (count === 0) return;
+
     const selected = api.getSelectedNodes();
     let currentIdx = selected[0]?.rowIndex ?? -1;
     if (currentIdx == null || currentIdx < 0) {
-      currentIdx = delta === 1 ? -1 : count; // no selection yet: Down -> first, Up -> last
+      currentIdx = delta > 0 ? -1 : count; // no selection yet: Down / PgDn -> first, Up / PgUp -> last
     }
     const nextIdx = Math.min(Math.max(0, currentIdx + delta), count - 1);
     if (nextIdx === currentIdx) return; // already at first / last row
+
     const node = api.getDisplayedRowAtIndex(nextIdx);
     if (!node) return;
+
     node.setSelected(true);
+    api.setFocusedCell(nextIdx, "name"); // ADD - internal focusedCell, for PgDn
     api.ensureIndexVisible(nextIdx, "middle");
+
+    // ADD - DOM focus to row, after scroll renders it
+    requestAnimationFrame(() => {
+      const rowEl = document.querySelector(`.accounts-grid .ag-row[row-id="${node.id}"]`) as HTMLElement | null;
+      rowEl?.focus({ preventScroll: true });
+    });
+  }
+
+  function getPageSize(): number {
+    // How many rows fit in viewport - rowHeight is 30 in your grid
+    const viewport = document.querySelector(".accounts-grid .ag-body-vertical-scroll-viewport") as HTMLElement | null;
+    if (!viewport) return 14;
+    return Math.max(1, Math.floor(viewport.clientHeight / 30));
   }
 
   function handleGridKeyDown(e: React.KeyboardEvent) {
     const target = e.target as HTMLElement | null;
-    //  Inside any filter / menu / popup — let it handle the key, not the grid
+    // Inside any filter / menu / popup — let it handle the key, not the grid
     if (
       target &&
       (target.tagName === "INPUT" ||
@@ -284,16 +301,32 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     ) {
       return;
     }
+
     if (e.key === "ArrowDown") {
       e.preventDefault();
       moveSelection(1);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       moveSelection(-1);
+    } else if (e.key === "PageDown") {
+      e.preventDefault();
+      moveSelection(getPageSize());
+    } else if (e.key === "PageUp") {
+      e.preventDefault();
+      moveSelection(-getPageSize());
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      moveSelection(-1000000); // huge up -> clamps to 0, first record
+    } else if (e.key === "End") {
+      e.preventDefault();
+      moveSelection(1000000); // huge down -> clamps to last, last record
     } else if (e.key === "Enter") {
       e.preventDefault();
       const selected = gridApi.current?.getSelectedRows();
       if (selected?.[0]?.id) openEdit(selected[0].id);
+    } else if (e.key === "Tab") {
+      e.preventDefault(); // stop TAB from moving focus inside grid
+      return;
     }
   }
 
@@ -355,8 +388,8 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
             gridApi.current = e.api;
           }}
           onFirstDataRendered={(e) => {
-            ensureFirstRowSelected(e.api);
             gridWrapRef.current?.focus();
+            ensureFirstRowSelected(e.api);
           }}
           onRowDataUpdated={(e) => {
             ensureFirstRowSelected(e.api);
