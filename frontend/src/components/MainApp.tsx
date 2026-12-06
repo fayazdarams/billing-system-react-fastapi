@@ -34,6 +34,7 @@ import {
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import Dashboard from "./Queries/Dashboard";
 import AccountTable from "./Queries/AccountsTable";
+import SettingsTabs from "./Forms/Settings/SettingsTabs";
 import "./MainApp.css";
 
 type MenuItem = { id: string; label: string; icon: IconDefinition; children?: MenuItem[] };
@@ -282,6 +283,45 @@ export default function MainApp({
     });
   }
 
+  function renderContent() {
+    console.log("active:", active);
+    switch (active) {
+      case "dashboard":
+        return <Dashboard onOpen={openFromDashboard} />;
+      case "account":
+        // CHANGE 4: AccountTable owns List vs New vs Edit — it pushes title up.
+        return (
+          <AccountTable
+            onTitle={setContentTitle}
+            storenumber={storenumber}
+            onToast={onToast}
+            onSessionExpired={onSessionExpired}
+          />
+        );
+
+      case "settings":
+        return (
+          <SettingsTabs
+            storenumber={storenumber}
+            onToast={onToast}
+            onSessionExpired={onSessionExpired}
+            onCancel={() => {
+              setActive("dashboard");
+              setContentTitle("Dashboard");
+            }}
+          />
+        );
+
+      default:
+        return (
+          <div className="placeholder">
+            <h1>{contentTitle}</h1>
+            <p>Comming Soon!!</p>
+          </div>
+        );
+    }
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -335,24 +375,7 @@ export default function MainApp({
           <div className="resize-handle" onPointerDown={onResizeDown} title="Drag to resize menu" />
         </aside>
         {menuOpen && <div className="backdrop" onClick={() => setMenuOpen(false)} />}
-        <main className="content">
-          {active === "dashboard" ? (
-            <Dashboard onOpen={openFromDashboard} />
-          ) : active === "account" ? (
-            // CHANGE 4: AccountTable owns List vs New vs Edit — it pushes title up.
-            <AccountTable
-              onTitle={setContentTitle}
-              storenumber={storenumber}
-              onToast={onToast}
-              onSessionExpired={onSessionExpired}
-            />
-          ) : (
-            <div className="placeholder">
-              <h1>{contentTitle}</h1>
-              <p>Comming Soon!!</p>
-            </div>
-          )}
-        </main>
+        <main className="content">{renderContent()}</main>
       </div>
     </div>
   );

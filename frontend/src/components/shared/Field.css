@@ -173,3 +173,104 @@
   margin-top: auto;
   padding-top: 16px;
 }
+
+/* Choice + range variants: same .field box, label left, control right, 56px row. */
+.field-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  cursor: pointer;
+}
+
+.field-choice .field-label {
+  margin-bottom: 0;
+}
+
+.field-row-choice {
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.field-check {
+  accent-color: #000;
+  flex: none;
+  cursor: pointer;
+  font-size: 1px;
+}
+
+/* Switch: pure CSS, no Bootstrap, no JS. Track + knob, knob slides on :checked. */
+.field-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 2.2em;
+  /* unchanged — same length */
+  height: 1.0em;
+  /* was 1.4em — this is the thickness */
+  border-radius: 999px;
+  background: #ccc;
+  position: relative;
+  flex: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.field-switch::after {
+  content: "";
+  position: absolute;
+  top: 0.1em;
+  /* was 0.15em */
+  left: 0.1em;
+  /* was 0.15em */
+  width: 0.8em;
+  /* was 1.1em */
+  height: 0.8em;
+  /* was 1.1em */
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+
+.field-switch:checked {
+  background: #000;
+}
+
+.field-switch:checked::after {
+  left: calc(100% - 0.9em);
+}
+
+
+.field-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.field-range {
+  flex: 1;
+  width: 140px;
+  accent-color: #000;
+  cursor: pointer;
+}
+
+.field-range-value {
+  min-width: 40px;
+  text-align: right;
+  font-size: 0.82rem;
+}
+
+/* Radio group: one Field box, one label, options side by side inside. */
+.field-radio-group {
+  display: flex;
+  gap: 3rem;
+}
+
+.field-radio-option {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 0.82rem;
+}

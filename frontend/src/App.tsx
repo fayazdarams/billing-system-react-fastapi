@@ -174,8 +174,8 @@ export default function App() {
       {isOffline && (
         <div className="offline-overlay" role="alert">
           <div className="offline-box">
-            <h2>No internet Connection!</h2>
-            <p>Please connect. we will stay here.</p>
+            <h2 style={{ color: "red" }}>No internet Connection?</h2>
+            <p style={{ color: "black" }}>Please connect. we'll be right here.</p>
           </div>
         </div>
       )}

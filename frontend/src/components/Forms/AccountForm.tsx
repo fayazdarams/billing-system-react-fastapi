@@ -15,7 +15,6 @@ import {
   getMobileError,
 } from "../../lib/validation";
 import { postJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../lib/api";
-import "./AccountForm.css";
 import type { ToastVariant } from "../../types";
 
 type Props = {
@@ -294,11 +293,11 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
   }
 
   return (
-    <div className="account-page">
+    <div className="form-page">
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
-        <div className="account-grid">
-          <fieldset className="account-column">
-            <legend className="account-legend">General Details</legend>
+        <div className="form-grid form-grid--2 form-grid--centered">
+          <fieldset className="form-column">
+            <legend className="form-legend">General Details</legend>
             <Field
               id="acc-name"
               label="Name"
@@ -340,8 +339,8 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
               submitted={submitted}
             />
           </fieldset>
-          <fieldset className="account-column">
-            <legend className="account-legend">Contact Details</legend>
+          <fieldset className="form-column">
+            <legend className="form-legend">Contact Details</legend>
             <Field
               id="acc-mobile"
               label="Mobile"
@@ -386,7 +385,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
               maxLength={12}
               submitted={submitted}
             />
-            <div className="account-opening-row">
+            <div className="form-inline-row form-inline-row--last-narrow">
               <Field
                 id="acc-opening"
                 label="Opening Balance"

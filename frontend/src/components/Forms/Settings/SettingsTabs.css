@@ -1,0 +1,92 @@
+.settings-tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 0;
+    background: #f1f3f5;
+    /* light grey bar */
+    padding: 4px;
+    border-radius: 8px 8px 0 0;
+    /* soft top corners */
+}
+
+.settings-tab {
+    border: 0;
+    /* NO box per tab */
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    padding: 10px 8px;
+    font-size: 0.92rem;
+    cursor: pointer;
+    color: #6c757d;
+    /* muted grey, not blue */
+    margin-bottom: 0;
+    text-align: center;
+    min-width: 0;
+    border-radius: 6px 6px 0 0;
+}
+
+.settings-tab:hover {
+    color: #000;
+    font-weight: bold;
+}
+
+.settings-tab-active {
+    color: #000;
+    background: #fff;
+}
+
+/* Panel: thinner, softer border to match */
+.settings-tab-panel {
+    background: #fff;
+    border-radius: 0 0 8px 8px;
+}
+
+/* Change Password: one narrow column, not 3 columns like Options. */
+.change-password-grid {
+    grid-template-columns: minmax(0, 480px);
+    justify-content: center;
+}
+
+.settings-coming-soon {
+    padding: 24px 0;
+    color: var(--text-muted, #6c757d);
+}
+
+/* Fixed height: border reaches the bottom of the display, always.
+   Page = full remaining display height, panel = all of it that is left
+   after the tabs. Inner form stretches too, so its Save/Cancel
+   (margin-top: auto) sit on the bottom edge of the border. */
+.settings-tabs-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 77px);
+
+    /* 110px = header + page padding in MainApp — change to yours */
+}
+
+.settings-tab-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.settings-tab-panel>.form-page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-tab-panel>.form-page>form {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Hidden MUST beat the display:flex above: two classes beats one class,
+   so a hidden panel never shows even though visible panels are flex. */
+.settings-tab-panel.settings-tab-panel-hidden {
+    display: none;
+}

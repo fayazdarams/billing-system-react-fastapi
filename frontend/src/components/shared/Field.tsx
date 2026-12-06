@@ -22,9 +22,20 @@ export interface FieldProps {
   inputMode?: "text" | "numeric" | "email" | "tel";
   disabled?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
-  as?: "input" | "textarea" | "select";
+  as?: "input" | "textarea" | "select" | "checkbox" | "switch" | "radio" | "range";
   options?: string[];
   rows?: number;
+  // checkbox / switch: value is "1" = on, "0" = off. Same string onChange as every other Field.
+  // radio: one Field per option, checked when value === optionValue.
+  // range: numeric string value, shows value + suffix on the right.
+  name?: string;
+  optionValue?: string;
+  // radio group: options = visible labels, optionValues = values sent onChange (same index). Omit optionValues to use the label itself as the value.
+  optionValues?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+  suffix?: string;
   selectOnFocus?: boolean;
   submitted?: boolean;
 }
@@ -50,6 +61,13 @@ export default function Field({
   as = "input",
   options,
   rows,
+  name,
+  optionValue,
+  optionValues,
+  min,
+  max,
+  step,
+  suffix,
   selectOnFocus = false,
   submitted = false,
 }: FieldProps) {
@@ -63,6 +81,117 @@ export default function Field({
 
   // Custom resize grip for textarea — replaces browser corner grip
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Choice + range variants: same .field box, same label/error slot as text/select.
+  // No new component, no new onChange shape: value stays a string.
+  const isChoice = as === "checkbox" || as === "switch" || as === "radio" || as === "range";
+  if (isChoice) {
+    return (
+      <div className="field-wrap">
+        <label className={`${fieldClass} field-choice`} htmlFor={id}>
+          <span className="field-label">
+            {label}
+            {required ? "*" : ""}
+          </span>
+          <span className="field-row field-row-choice">
+            {as === "checkbox" && (
+              <input
+                id={id}
+                type="checkbox"
+                className="field-check"
+                checked={value === "1"}
+                onChange={(e) => onChange(e.target.checked ? "1" : "0")}
+                autoFocus={autoFocus}
+                disabled={disabled}
+                aria-invalid={Boolean(error)}
+                aria-describedby={`${id}-error`}
+              />
+            )}
+            {as === "switch" && (
+              <input
+                id={id}
+                type="checkbox"
+                role="switch"
+                className="field-switch"
+                checked={value === "1"}
+                onChange={(e) => onChange(e.target.checked ? "1" : "0")}
+                autoFocus={autoFocus}
+                disabled={disabled}
+                aria-checked={value === "1"}
+                aria-invalid={Boolean(error)}
+                aria-describedby={`${id}-error`}
+              />
+            )}
+            {as === "radio" && options?.length ? (
+              <span className="field-radio-group">
+                {options.map((opt, i) => {
+                  const v = optionValues?.[i] ?? opt;
+                  return (
+                    <label className="field-radio-option" key={v}>
+                      <input
+                        type="radio"
+                        name={name ?? id}
+                        className="field-check"
+                        checked={value === v}
+                        onChange={() => onChange(v)}
+                        disabled={disabled}
+                        aria-invalid={Boolean(error)}
+                        aria-describedby={`${id}-error`}
+                      />
+                      {opt}
+                    </label>
+                  );
+                })}
+              </span>
+            ) : as === "radio" ? (
+              <input
+                id={id}
+                type="radio"
+                name={name}
+                className="field-check"
+                checked={value === optionValue}
+                onChange={() => onChange(optionValue ?? "")}
+                autoFocus={autoFocus}
+                disabled={disabled}
+                aria-invalid={Boolean(error)}
+                aria-describedby={`${id}-error`}
+              />
+            ) : null}
+            {as === "range" && (
+              <>
+                <input
+                  id={id}
+                  type="range"
+                  className="field-range"
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  autoFocus={autoFocus}
+                  disabled={disabled}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={`${id}-error`}
+                />
+                <span className="field-range-value">
+                  {value}
+                  {suffix ?? ""}
+                </span>
+              </>
+            )}
+          </span>
+        </label>
+        {hint ? <div className="field-hint">{hint}</div> : null}
+        <div
+          className={error ? "field-error field-error-visible" : "field-error"}
+          id={`${id}-error`}
+          role="alert"
+          aria-hidden={!error}>
+          {error || " "}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="field-wrap">
