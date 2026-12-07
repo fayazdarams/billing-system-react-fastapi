@@ -3,6 +3,8 @@ import ConfirmDialog from "../shared/ConfirmDialog";
 import type { FormEvent } from "react";
 import Field from "../shared/Field";
 import { handleEnterAsTab } from "../../lib/enterAsTab";
+import { isDirty } from "../../lib/isDirty";
+import type { AccountRow } from "../../lib/accountsCache";
 import {
   getAccountAadharError,
   getAccountAddressError,
@@ -18,24 +20,24 @@ import { postJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../
 import type { ToastVariant } from "../../types";
 
 type Props = {
-  initialAccount?: {
-    id: number;
-    name: string;
-    address: string;
-    mobile: string;
-    whatsapp: string;
-    email: string | null;
-    aadhar: string | null;
-    gstin: string | null;
-    pan: string | null;
-    openingBalance: string;
-    openingBalanceType: string;
-  };
+  initialAccount?: AccountRow;
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
-  storenumber: number;
   onSessionExpired: () => void;
 };
+
+interface AccountFormState {
+  name: string;
+  address: string;
+  mobile: string;
+  whatsapp: string;
+  email: string;
+  aadhar: string;
+  gstin: string;
+  pan: string;
+  openingBalance: string;
+  openingBalanceType: string;
+}
 
 interface AccountErrors {
   name: string;
@@ -50,6 +52,19 @@ interface AccountErrors {
   openingBalanceType: string;
 }
 
+const emptyForm: AccountFormState = {
+  name: "",
+  address: "",
+  mobile: "",
+  whatsapp: "",
+  email: "",
+  aadhar: "",
+  gstin: "",
+  pan: "",
+  openingBalance: "0",
+  openingBalanceType: "Dr",
+};
+
 const emptyErrors: AccountErrors = {
   name: "",
   address: "",
@@ -63,20 +78,47 @@ const emptyErrors: AccountErrors = {
   openingBalanceType: "",
 };
 
-export default function AccountForm({ initialAccount, onCancel, onToast, storenumber, onSessionExpired }: Props) {
+// initialAccount (camelCase, nullable optionals) -> form state (all strings).
+// Same job as ContactInfoForm.fromApi: null -> "".
+function fromInitial(a: AccountRow | undefined): AccountFormState {
+  if (!a) return { ...emptyForm };
+  return {
+    name: a.name ?? "",
+    address: a.address ?? "",
+    mobile: a.mobile ?? "",
+    whatsapp: a.whatsapp ?? "",
+    email: a.email ?? "",
+    aadhar: a.aadhar ?? "",
+    gstin: a.gstin ?? "",
+    pan: a.pan ?? "",
+    openingBalance: a.openingBalance ?? "0",
+    openingBalanceType: a.openingBalanceType ?? "Dr",
+  };
+}
+
+// Server response after POST/PUT -> form state. Trust server, not local values.
+function fromApi(d: Record<string, string | number | null>): AccountFormState {
+  return {
+    name: String(d.name ?? ""),
+    address: String(d.address ?? ""),
+    mobile: String(d.mobile ?? ""),
+    whatsapp: String(d.whatsapp ?? ""),
+    email: String(d.email ?? ""),
+    aadhar: String(d.aadhar ?? ""),
+    gstin: String(d.gstin ?? ""),
+    pan: String(d.pan ?? ""),
+    openingBalance: String(d.openingBalance ?? d.opening_balance ?? "0"),
+    openingBalanceType: String(d.openingBalanceType ?? d.opening_balance_type ?? "Dr"),
+  };
+}
+
+export default function AccountForm({ initialAccount, onCancel, onToast, onSessionExpired }: Props) {
   const isEditing = Boolean(initialAccount?.id);
 
-  // FIX 1: state starts from initialAccount, not "". Edit opens pre-filled.
-  const [name, setName] = useState(initialAccount?.name ?? "");
-  const [address, setAddress] = useState(initialAccount?.address ?? "");
-  const [mobile, setMobile] = useState(initialAccount?.mobile ?? "");
-  const [whatsapp, setWhatsapp] = useState(initialAccount?.whatsapp ?? "");
-  const [email, setEmail] = useState(initialAccount?.email ?? "");
-  const [aadhar, setAadhar] = useState(initialAccount?.aadhar ?? "");
-  const [gstin, setGstin] = useState(initialAccount?.gstin ?? "");
-  const [pan, setPan] = useState(initialAccount?.pan ?? "");
-  const [openingBalance, setOpeningBalance] = useState(initialAccount?.openingBalance ?? "0");
-  const [openingBalanceType, setOpeningBalanceType] = useState(initialAccount?.openingBalanceType ?? "Dr");
+  // Single-object pattern, same as ContactInfoForm.
+  // useState(() => ...) so fromInitial runs once, not on every render.
+  const [form, setForm] = useState<AccountFormState>(() => fromInitial(initialAccount));
+  const [base, setBase] = useState<AccountFormState>(() => fromInitial(initialAccount));
   const [errors, setErrors] = useState<AccountErrors>(emptyErrors);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -84,33 +126,11 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
   const [showConfirm, setShowConfirm] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const [base, setBase] = useState({
-    name: initialAccount?.name ?? "",
-    address: initialAccount?.address ?? "",
-    mobile: initialAccount?.mobile ?? "",
-    whatsapp: initialAccount?.whatsapp ?? "",
-    email: initialAccount?.email ?? "",
-    aadhar: initialAccount?.aadhar ?? "",
-    gstin: initialAccount?.gstin ?? "",
-    pan: initialAccount?.pan ?? "",
-    openingBalance: initialAccount?.openingBalance ?? "0",
-    openingBalanceType: initialAccount?.openingBalanceType ?? "Dr",
-  });
-
-  const isDirty =
-    name !== base.name ||
-    address !== base.address ||
-    mobile !== base.mobile ||
-    whatsapp !== base.whatsapp ||
-    email !== base.email ||
-    aadhar !== base.aadhar ||
-    gstin !== base.gstin ||
-    pan !== base.pan ||
-    openingBalance !== base.openingBalance ||
-    openingBalanceType !== base.openingBalanceType;
+  const dirty = isDirty(form, base);
+  console.log("initialAccount: ", initialAccount);
 
   function handleCancelClick() {
-    if (!isDirty) {
+    if (!dirty) {
       onCancel();
       return;
     }
@@ -128,35 +148,15 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
     onCancel();
   }
 
-  // FIX 3: reset goes back to base (initial values in Edit, empty in New),
+  // Reset goes back to base (initial values in Edit, empty in New),
   // not always to empty. Otherwise Discard in Edit would blank the form.
   function resetForm() {
-    setName(base.name);
-    setAddress(base.address);
-    setMobile(base.mobile);
-    setWhatsapp(base.whatsapp);
-    setEmail(base.email);
-    setAadhar(base.aadhar);
-    setGstin(base.gstin);
-    setPan(base.pan);
-    setOpeningBalance(base.openingBalance);
-    setOpeningBalanceType(base.openingBalanceType);
+    setForm(base);
     setErrors(emptyErrors);
     setSubmitted(false);
   }
 
-  function validateAll(next: {
-    name: string;
-    address: string;
-    mobile: string;
-    whatsapp: string;
-    email: string;
-    aadhar: string;
-    gstin: string;
-    pan: string;
-    openingBalance: string;
-    openingBalanceType: string;
-  }): AccountErrors {
+  function validateAll(next: AccountFormState): AccountErrors {
     return {
       name: getAccountNameError(next.name),
       address: getAccountAddressError(next.address),
@@ -171,7 +171,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
     };
   }
 
-  function handleChange(field: string, value: string) {
+  function handleChange(field: keyof AccountFormState, value: string) {
     if (field === "mobile" || field === "whatsapp") value = value.replace(/[^0-9]/g, "");
     if (field === "aadhar") value = value.replace(/[^0-9]/g, "");
     if (field === "openingBalance") {
@@ -188,101 +188,69 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
     if (field === "pan") value = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (field === "gstin") value = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-    if (field === "name") setName(value);
-    if (field === "address") setAddress(value);
-    if (field === "gstin") setGstin(value);
-    if (field === "pan") setPan(value);
-    if (field === "mobile") {
-      setMobile(value);
-      setWhatsapp(value);
-    }
-    if (field === "whatsapp") setWhatsapp(value);
-    if (field === "email") setEmail(value);
-    if (field === "aadhar") setAadhar(value);
-    if (field === "openingBalance") setOpeningBalance(value);
-    if (field === "openingBalanceType") setOpeningBalanceType(value);
+    // WhatsApp auto-fill: kept. Typing Mobile also fills WhatsApp.
+    const next: AccountFormState = { ...form, [field]: value };
+    if (field === "mobile") next.whatsapp = value;
+    setForm(next);
 
-    if (submitted) {
-      const next = {
-        name: field === "name" ? value : name,
-        address: field === "address" ? value : address,
-        mobile: field === "mobile" ? value : mobile,
-        whatsapp: field === "whatsapp" ? value : field === "mobile" ? value : whatsapp,
-        email: field === "email" ? value : email,
-        aadhar: field === "aadhar" ? value : aadhar,
-        gstin: field === "gstin" ? value : gstin,
-        pan: field === "pan" ? value : pan,
-        openingBalance: field === "openingBalance" ? value : openingBalance,
-        openingBalanceType: field === "openingBalanceType" ? value : openingBalanceType,
-      };
-      setErrors(validateAll(next));
-    }
+    if (submitted) setErrors(validateAll(next));
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
-    if (!isDirty) {
+    if (!dirty) {
       onToast("No changes to update", "info");
       return;
     }
-    const form = e.currentTarget;
-    const nextErrors = validateAll({
-      name,
-      address,
-      mobile,
-      whatsapp,
-      email,
-      aadhar,
-      gstin,
-      pan,
-      openingBalance,
-      openingBalanceType,
-    });
+    const formEl = e.currentTarget;
+    const nextErrors = validateAll(form);
     setErrors(nextErrors);
     setSubmitted(true);
     if (Object.values(nextErrors).some(Boolean)) {
       setTimeout(() => {
-        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       }, 0);
       return;
     }
+    // Null handling: untouched, exactly as before.
     const payload = {
-      name: name.trim(),
-      address: address.trim(),
-      mobile: mobile.trim(),
-      whatsapp: whatsapp.trim(),
-      email: email.trim() || null,
-      aadhar: aadhar.trim() || null,
-      gstin: gstin.trim().toUpperCase() || null,
-      pan: pan.trim().toUpperCase() || null,
-      openingBalance: openingBalance.trim() === "" ? "0" : openingBalance.trim(),
-      openingBalanceType: openingBalanceType.trim(),
-      storenumber: storenumber,
+      name: form.name.trim(),
+      address: form.address.trim(),
+      mobile: form.mobile.trim(),
+      whatsapp: form.whatsapp.trim(),
+      email: form.email.trim() || null,
+      aadhar: form.aadhar.trim() || null,
+      gstin: form.gstin.trim().toUpperCase() || null,
+      pan: form.pan.trim().toUpperCase() || null,
+      openingBalance: form.openingBalance.trim() === "" ? "0" : form.openingBalance.trim(),
+      openingBalanceType: form.openingBalanceType.trim(),
     };
 
     setSaving(true);
 
     try {
-      isEditing ? await putJson(`/accounts/${initialAccount!.id}`, payload) : await postJson("/accounts", payload);
+      const d = (
+        isEditing ? await putJson(`/accounts/${initialAccount!.id}`, payload) : await postJson("/accounts", payload)
+      ) as Record<string, string | number | null>;
       onToast(isEditing ? "Account updated successfully" : "Account saved successfully", "success");
       if (isEditing) {
-        setBase({
-          name,
-          address,
-          mobile,
-          whatsapp,
-          email,
-          aadhar,
-          gstin,
-          pan,
-          openingBalance,
-          openingBalanceType,
-        });
-      } else resetForm();
+        // Trust server response, not local values.
+        // Guard: if backend returns only { message } with no row,
+        // fall back to the submitted values instead of blanking the form.
+        const next = typeof d?.name === "string" ? fromApi(d) : { ...form };
+        setForm(next);
+        setBase(next);
+      } else {
+        // New: blank for the next entry. base is already emptyForm here,
+        // so resetForm() restores the empty form.
+        resetForm();
+      }
+      setErrors(emptyErrors);
+      setSubmitted(false);
 
       setTimeout(() => {
-        form.querySelector<HTMLElement>("#acc-name")?.focus();
+        formEl.querySelector<HTMLElement>("#acc-name")?.focus();
       }, 0);
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
@@ -301,7 +269,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
             <Field
               id="acc-name"
               label="Name"
-              value={name}
+              value={form.name}
               onChange={(value) => handleChange("name", value)}
               error={shown(errors.name)}
               required
@@ -313,7 +281,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
               label="Address"
               as="textarea"
               rows={4}
-              value={address}
+              value={form.address}
               onChange={(value) => handleChange("address", value)}
               error={shown(errors.address)}
               required
@@ -323,7 +291,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
             <Field
               id="acc-gstin"
               label="GSTIN/UIN Number"
-              value={gstin}
+              value={form.gstin}
               onChange={(value) => handleChange("gstin", value)}
               error={shown(errors.gstin)}
               maxLength={15}
@@ -332,7 +300,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
             <Field
               id="acc-pan"
               label="PAN Number"
-              value={pan}
+              value={form.pan}
               onChange={(value) => handleChange("pan", value)}
               error={shown(errors.pan)}
               maxLength={10}
@@ -344,7 +312,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
             <Field
               id="acc-mobile"
               label="Mobile"
-              value={mobile}
+              value={form.mobile}
               onChange={(value) => handleChange("mobile", value)}
               error={shown(errors.mobile)}
               required
@@ -356,7 +324,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
             <Field
               id="acc-whatsapp"
               label="WhatsApp"
-              value={whatsapp}
+              value={form.whatsapp}
               onChange={(value) => handleChange("whatsapp", value)}
               error={shown(errors.whatsapp)}
               required
@@ -369,7 +337,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
               id="acc-email"
               label="Email"
               type="email"
-              value={email}
+              value={form.email}
               onChange={(value) => handleChange("email", value)}
               error={shown(errors.email)}
               autoComplete="email"
@@ -378,7 +346,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
             <Field
               id="acc-aadhar"
               label="Aadhar No."
-              value={aadhar}
+              value={form.aadhar}
               onChange={(value) => handleChange("aadhar", value)}
               error={shown(errors.aadhar)}
               inputMode="numeric"
@@ -389,7 +357,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
               <Field
                 id="acc-opening"
                 label="Opening Balance"
-                value={openingBalance}
+                value={form.openingBalance}
                 onChange={(value) => handleChange("openingBalance", value)}
                 error={shown(errors.openingBalance)}
                 required
@@ -402,7 +370,7 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
                 label="Type"
                 as="select"
                 options={["Dr", "Cr"]}
-                value={openingBalanceType}
+                value={form.openingBalanceType}
                 onChange={(value) => handleChange("openingBalanceType", value)}
                 error={shown(errors.openingBalanceType)}
                 required
@@ -411,8 +379,8 @@ export default function AccountForm({ initialAccount, onCancel, onToast, storenu
             </div>
           </fieldset>
         </div>
-        <div className="actions">
-          <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !isDirty}>
+        <div className="form-actions">
+          <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
             {isEditing ? "Update" : "Save"}
           </button>
           <button

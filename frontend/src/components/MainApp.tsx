@@ -140,7 +140,6 @@ function filterMenus(items: MenuItem[], q: string): MenuItem[] {
 
 export default function MainApp({
   username,
-  storenumber,
   storeName,
   onLogout,
   onToast,
@@ -148,7 +147,6 @@ export default function MainApp({
 }: {
   username: string;
   storeName: string;
-  storenumber: number;
   onLogout: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
@@ -290,19 +288,11 @@ export default function MainApp({
         return <Dashboard onOpen={openFromDashboard} />;
       case "account":
         // CHANGE 4: AccountTable owns List vs New vs Edit — it pushes title up.
-        return (
-          <AccountTable
-            onTitle={setContentTitle}
-            storenumber={storenumber}
-            onToast={onToast}
-            onSessionExpired={onSessionExpired}
-          />
-        );
+        return <AccountTable onTitle={setContentTitle} onToast={onToast} onSessionExpired={onSessionExpired} />;
 
       case "settings":
         return (
           <SettingsTabs
-            storenumber={storenumber}
             onToast={onToast}
             onSessionExpired={onSessionExpired}
             onCancel={() => {

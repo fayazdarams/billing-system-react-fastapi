@@ -4,12 +4,15 @@ import Field from "../../shared/Field";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
 import { postJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
 import type { ToastVariant } from "../../../types";
+import "../../shared/FormLayout.css";
 
 // Change Password — user is INSIDE the app. Different from Forgot Password:
 // Forgot = outside the app, no old password, PIN proves identity.
 // Change = inside the app, session already proves identity, so old password
 // must be checked + new + confirm. Backend deletes ALL sessions on success
 // (same rule as before), so the user is logged out and logs in with the new one.
+// Width: 380px, set by the tab in SettingsTabs.tsx (TABS[].formWidth) —
+// NOT by this file. The panel centers the tab over this form.
 type Props = {
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
@@ -107,11 +110,11 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
   }
 
   return (
-    <div className="account-page settings-page change-password-page">
+    <div className="form-page">
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
-        <div className="account-grid change-password-grid">
-          <fieldset className="account-column">
-            <legend className="account-legend">Change Password</legend>
+        <div className="form-grid">
+          <fieldset className="form-column">
+            <legend className="form-legend">Change Password</legend>
             <Field
               id="cp-oldPassword"
               label="Old Password"
@@ -156,18 +159,21 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
               autoComplete="new-password"
             />
           </fieldset>
-        </div>
-        <div className="actions">
-          <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !isDirty}>
-            Change Password
-          </button>
-          <button
-            type="button"
-            className={`secondary-button ${saving ? "is-saving" : ""}`}
-            onClick={handleCancel}
-            disabled={saving}>
-            Cancel
-          </button>
+          <div className="form-actions">
+            <button
+              type="submit"
+              className={`primary-button ${saving ? "is-saving" : ""}`}
+              disabled={saving || !isDirty}>
+              Change Password
+            </button>
+            <button
+              type="button"
+              className={`secondary-button ${saving ? "is-saving" : ""}`}
+              onClick={handleCancel}
+              disabled={saving}>
+              Cancel
+            </button>
+          </div>
         </div>
       </form>
     </div>

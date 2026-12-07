@@ -6,6 +6,7 @@ from app.erp.routers.accounts import router as accounts_router
 from app.erp.routers.sync import router as sync_router
 from app.erp.routers.settings.options import router as options_router
 from app.erp.routers.settings.changePassword import router as changePassword_router
+from app.erp.routers.settings.ContactInfo import router as contactInfo_router
 app = FastAPI(title="Billing API")
 app.add_middleware(
     CORSMiddleware,
@@ -21,6 +22,7 @@ app.include_router(accounts_router)
 app.include_router(sync_router)
 app.include_router(options_router)
 app.include_router(changePassword_router)
+app.include_router(contactInfo_router)
 
 @app.get("/")
 def root():

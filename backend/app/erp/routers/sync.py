@@ -12,14 +12,14 @@ router = APIRouter(prefix="/sync", tags=["sync"])
 
 def _accounts_row_to_dict(r: dict) -> dict:
     return {
-        "id": r["id"], "storenumber": r["storenumber"], "name": r["name"],
+        "id": r["id"], "name": r["name"],
         "address": r["address"], "mobile": r["mobile"], "whatsapp": r["whatsapp"],
         "email": r["email"], "aadhar": r["aadhar"], "gstin": r["gstin"],
         "pan": r["pan"], "openingBalance": str(r["opening_balance"]),
         "openingBalanceType": r["opening_balance_type"],
     }
 
-_ACCOUNTS_COLS = ["id", "storenumber", "name", "address", "mobile", "whatsapp",
+_ACCOUNTS_COLS = ["id", "name", "address", "mobile", "whatsapp",
                   "email", "aadhar", "gstin", "pan",
                   "opening_balance", "opening_balance_type"]
 
@@ -43,14 +43,13 @@ def _get_config(entity: str):
 
 @router.get("/listMutations")
 def list_mutations(
-    storenumber: int,
     entity: str,
     since_id: int | None = None,
     entityKey: int | None = None,
     db=Depends(get_tenant_db),
 ):
     _get_config(entity)  # validate only, Query-1 does not need table
-    eng, _ = db
+    eng, _, storenumber = db
 
     conditions = ["m.storenumber = :sn", "m.entity = :en"]
     params: dict = {"sn": storenumber, "en": entity}
@@ -79,7 +78,11 @@ def list_mutations(
                 """),
                 params,
             ).fetchall()
-            return [{"id": r[0], "entityKey": r[1], "action": r[2]} for r in rows]
+            return  [ {"id": dict(r._mapping)["id"], 
+                      "entityKey": dict(r._mapping)["entity_key"], 
+                      "action": dict(r._mapping)["action"]}  
+                      for r in rows
+                    ]
     except SQLAlchemyError as e:
         handle_db_error(e)
 
@@ -88,7 +91,6 @@ def list_mutations(
 # entityKey specified: Get specified mutated account since mutationid since_id
 @router.get("/mutatedData")
 def list_delta(
-    storenumber: int,
     entity: str,
     since_id: int = 0,
     entityKey: int | None = None,
@@ -98,7 +100,7 @@ def list_delta(
     table = cfg["table"]
     cols = cfg["cols"]
     row_to_dict = cfg["row_to_dict"]
-    eng, _ = db
+    eng, _, storenumber = db
 
     conditions = [
         "m.entity = :en",
@@ -151,7 +153,6 @@ def list_delta(
 
 @router.get("/allData")
 def list_all(
-    storenumber: int,
     entity: str,
     db=Depends(get_tenant_db),
 ):
@@ -159,7 +160,7 @@ def list_all(
     table = cfg["table"]
     cols = cfg["cols"]
     row_to_dict = cfg["row_to_dict"]
-    eng, _ = db
+    eng, _, storenumber = db
 
     cols_sql = ", ".join(cols)
 

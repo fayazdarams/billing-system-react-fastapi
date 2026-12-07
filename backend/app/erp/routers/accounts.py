@@ -62,8 +62,7 @@ class AccountIn(BaseModel):
     pan: str | None = None
     openingBalance: Decimal = Decimal("0")
     openingBalanceType: str = "Dr"
-    storenumber: int = 1
-
+    
     @field_validator("name", "address", mode="before")
     @classmethod
     def _trim(cls, v):
@@ -147,24 +146,25 @@ class AccountIn(BaseModel):
         return v
 
 # ---- Columns: _COLS_LIST is the single source of truth, _COLS is derived ----
-_COLS_LIST = ["id", "storenumber", "name", "address", "mobile", "whatsapp", "email", "aadhar", "gstin", "pan", "opening_balance", "opening_balance_type"]
+_COLS_LIST = ["id", "name", "address", "mobile", "whatsapp", "email", "aadhar", "gstin", "pan", "opening_balance", "opening_balance_type"]
 _COLS = ", ".join(_COLS_LIST)
 
 def _row_to_dict(r) -> dict:
-    # dict -> list in _COLS_LIST order, so the rest of the function stays unchanged
-    if isinstance(r, dict):
-        r = [r.get(c) for c in _COLS_LIST]
+    # Row -> dict by column name, like sync.py does with dict(r._mapping)
+    d = dict(r._mapping) if hasattr(r, "_mapping") else r
 
     return {
-        "id": r[0], "storenumber": r[1], "name": r[2], "address": r[3],
-        "mobile": r[4], "whatsapp": r[5], "email": r[6], "aadhar": r[7],
-        "gstin": r[8], "pan": r[9], "openingBalance": str(r[10]),
-        "openingBalanceType": r[11],
+        "id": d["id"], "name": d["name"], "address": d["address"],
+        "mobile": d["mobile"], "whatsapp": d["whatsapp"],
+        "email": d["email"], "aadhar": d["aadhar"],
+        "gstin": d["gstin"], "pan": d["pan"],
+        "openingBalance": str(d["opening_balance"]),
+        "openingBalanceType": d["opening_balance_type"],
     }
 
 @router.post("", status_code=201)
 def create_account(data: AccountIn, db=Depends(get_tenant_db)):
-    eng, _ = db
+    eng, _, storenumber = db
     try:
         with eng.begin() as conn:
             row = conn.execute(
@@ -177,7 +177,7 @@ def create_account(data: AccountIn, db=Depends(get_tenant_db)):
                     RETURNING {_COLS}
                 """),
                 {
-                    "storenumber": data.storenumber, "name": data.name, "address": data.address,
+                    "storenumber": storenumber, "name": data.name, "address": data.address,
                     "mobile": data.mobile, "whatsapp": data.whatsapp, "email": data.email,
                     "aadhar": data.aadhar, "gstin": data.gstin, "pan": data.pan,
                     "opening_balance": data.openingBalance, "opening_balance_type": data.openingBalanceType,
@@ -192,11 +192,10 @@ def create_account(data: AccountIn, db=Depends(get_tenant_db)):
 
 @router.get("")
 def list_accounts(
-    storenumber: int = 1,
     account_id: int | None = None,  
     db=Depends(get_tenant_db),
 ):
-    eng, _ = db
+    eng, _, storenumber = db
     try:
         with eng.connect() as conn:
             conditions = ["storenumber = :sn"]
@@ -219,7 +218,7 @@ def list_accounts(
 
 @router.put("/{account_id}")
 def update_account(account_id: int, data: AccountIn, db=Depends(get_tenant_db)):
-    eng, _ = db
+    eng, _, storenumber = db
     try:
         with eng.begin() as conn:
             row = conn.execute(
@@ -233,7 +232,7 @@ def update_account(account_id: int, data: AccountIn, db=Depends(get_tenant_db)):
                     RETURNING {_COLS}
                 """),
                 {
-                    "id": account_id, "storenumber": data.storenumber, "name": data.name,
+                    "id": account_id, "storenumber": storenumber, "name": data.name,
                     "address": data.address, "mobile": data.mobile, "whatsapp": data.whatsapp,
                     "email": data.email, "aadhar": data.aadhar, "gstin": data.gstin, "pan": data.pan,
                     "opening_balance": data.openingBalance, "opening_balance_type": data.openingBalanceType,
@@ -246,8 +245,8 @@ def update_account(account_id: int, data: AccountIn, db=Depends(get_tenant_db)):
         handle_db_error(e)
 
 @router.delete("/{account_id}")
-def delete_account(account_id: int, storenumber: int = 1, db=Depends(get_tenant_db)):
-    eng, _ = db
+def delete_account(account_id: int, db=Depends(get_tenant_db)):
+    eng, _, storenumber = db
     try:
         with eng.begin() as conn:
             deleted = conn.execute(
@@ -259,3 +258,4 @@ def delete_account(account_id: int, storenumber: int = 1, db=Depends(get_tenant_
     except SQLAlchemyError as e:
         handle_db_error(e)
     return {"message": "Account deleted"}
+

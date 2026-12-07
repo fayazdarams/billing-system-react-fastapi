@@ -6,12 +6,10 @@ import { handleEnterAsTab } from "../../../lib/enterAsTab";
 import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
 import type { ToastVariant } from "../../../types";
 import "../../shared/FormLayout.css";
-import "../../shared/FormLayout.css";
 
 type Props = {
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
-  storenumber: number;
   onSessionExpired: () => void;
 };
 interface SettingsErrors {
@@ -63,7 +61,7 @@ const CHECKS: { key: string; label: string }[] = [
   { key: "recordImei", label: "IMEI Entry Mandatory" },
 ];
 
-export default function OptionsForm({ onCancel, onToast, storenumber, onSessionExpired }: Props) {
+export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Props) {
   const [billHeader, setBillHeader] = useState("");
   const [specialMessage, setSpecialMessage] = useState("");
   const [autoPrint, setAutoPrint] = useState(true);
@@ -126,14 +124,14 @@ export default function OptionsForm({ onCancel, onToast, storenumber, onSessionE
     setBase(next);
   }
   useEffect(() => {
-    getJson(`/settings?storenumber=${storenumber}`)
+    getJson(`/options`)
       .then((d) => apply(fromApi((d as { options: Record<string, string | null> }).options ?? {})))
       .catch((err) => {
         onToast(getApiErrorMessage(err), "error");
         if (getApiErrorStatus(err) === 401) onSessionExpired();
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storenumber]);
+  }, []);
   function handleCancelClick() {
     if (!isDirty) {
       onCancel();
@@ -219,11 +217,10 @@ export default function OptionsForm({ onCancel, onToast, storenumber, onSessionE
       backupHistory: backupHistory === "" ? null : Number(backupHistory),
       cashHistory: cashHistory === "" ? null : Number(cashHistory),
       screenTime: screenTime === "" ? null : Number(screenTime),
-      storenumber,
     };
     setSaving(true);
     try {
-      const d = (await putJson("/settings", payload)) as { options: Record<string, string | null> };
+      const d = (await putJson("/options", payload)) as { options: Record<string, string | null> };
       onToast("Settings saved successfully", "success");
       apply(fromApi(d.options ?? {}));
       setTimeout(() => {

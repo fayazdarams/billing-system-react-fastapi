@@ -4,7 +4,6 @@ import { getJson } from "./api";
 
 export type AccountRow = {
   id: number;
-  storenumber: number;
   name: string;
   address: string;
   mobile: string;
@@ -52,20 +51,18 @@ export function isSeeded() {
 
 //Fill Cache. If cache already filled update it
 
-export function syncAccounts(storenumber: number): Promise<void> {
+export function syncAccounts(): Promise<void> {
   if (syncing) return syncing;
   syncing = (async () => {
     if (!seeded) {
-      const res = await getJson(`/sync/allData?storenumber=${storenumber}&entity=accounts`);
+      const res = await getJson(`/sync/allData?entity=accounts`);
       cache = res.rows ?? res;
       lastMutationId = res.lastMutationId ?? 0;
       seeded = true;
       return;
     }
 
-    const res = await getJson(
-      `/sync/mutatedData?storenumber=${storenumber}&entity=accounts&since_id=${lastMutationId}`,
-    );
+    const res = await getJson(`/sync/mutatedData?entity=accounts&since_id=${lastMutationId}`);
     const delta: DeltaRow[] = res.delta ?? [];
     if (delta.length === 0) return;
 
@@ -84,7 +81,7 @@ export function syncAccounts(storenumber: number): Promise<void> {
   return syncing;
 }
 
-export async function getFreshAccountForEdit(storenumber: number, id: number): Promise<AccountRow | null> {
+export async function getFreshAccountForEdit(id: number): Promise<AccountRow | null> {
   if (syncing) {
     await syncing;
     return cache.find((a) => a.id === id) ?? null;
@@ -92,9 +89,7 @@ export async function getFreshAccountForEdit(storenumber: number, id: number): P
 
   // 1 hit: mutation + fresh account together, filtered to this id
 
-  const res = await getJson(
-    `/sync/mutatedData?storenumber=${storenumber}&entity=accounts&since_id=${lastMutationId}&entityKey=${id}`,
-  );
+  const res = await getJson(`/sync/mutatedData?entity=accounts&since_id=${lastMutationId}&entityKey=${id}`);
   const delta: DeltaRow[] = res.delta ?? [];
   const d = delta[0];
 

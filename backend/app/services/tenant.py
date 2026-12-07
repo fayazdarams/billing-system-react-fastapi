@@ -12,10 +12,12 @@ _tenant_engines: dict[tuple, object] = {}
 
 def get_tenant_engine(user_id: int):
     # --- Auth DB lookup ---
+    # One row per username (uq_accounts_username), so one storenumber per user.
+    # storenumber comes from here — never from the frontend payload.
     try:
         with auth_engine.connect() as conn:
             row = conn.execute(
-                text("SELECT databasehost, databaseuser, databasepassword, databasename FROM auth WHERE id = :uid"),
+                text("SELECT databasehost, databaseuser, databasepassword, databasename, storenumber FROM auth WHERE id = :uid"),
                 {"uid": user_id},
             ).first()
     except SQLAlchemyError as e:
@@ -31,10 +33,13 @@ def get_tenant_engine(user_id: int):
     if not row:
         raise HTTPException(401, "User not found")
 
-    host, db_user, db_pass, db_name = row
+    host, db_user, db_pass, db_name, storenumber = row
     key = (host, db_user, db_name)
     if key in _tenant_engines:
-        return _tenant_engines[key]
+        # Engine is cached per DB, but storenumber is per USER.
+        # Two users can share one tenant DB with different storenumbers,
+        # so return the fresh storenumber from this row, not a cached one.
+        return _tenant_engines[key], storenumber
 
     # URL-encode password, otherwise @ : / # in password breaks the URL
     safe_pass = quote_plus(db_pass or "")
@@ -42,7 +47,7 @@ def get_tenant_engine(user_id: int):
 
     eng = create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_timeout=5)
     _tenant_engines[key] = eng
-    return eng
+    return eng, storenumber
 
 def get_current_user_id(session_id: str | None = Cookie(default=None)) -> int:
     if not session_id:
@@ -65,4 +70,5 @@ def get_current_user_id(session_id: str | None = Cookie(default=None)) -> int:
 
 def get_tenant_db(session_id: str | None = Cookie(default=None)):
     user_id = get_current_user_id(session_id)
-    return get_tenant_engine(user_id), user_id
+    eng, storenumber = get_tenant_engine(user_id)
+    return eng, user_id, storenumber

@@ -18,7 +18,7 @@ def main():
     # 2. Tenant DB cleanup - for every user in auth
     for (user_id,) in users:
         try:
-            tenant_eng = get_tenant_engine(user_id)
+            tenant_eng,_ = get_tenant_engine(user_id)
             with tenant_eng.begin() as conn:
                 conn.execute(text("DELETE FROM mutations WHERE created_at < now() - interval '3 days'"))
             print(f"cleaned tenant for user {user_id}")

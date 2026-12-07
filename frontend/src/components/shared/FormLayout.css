@@ -1,14 +1,16 @@
+/* FormLayout.css — SHARED form layout. src/components/shared/
+   Every form imports this itself.
+*/
+
 .form-page {
     height: 100%;
     width: 100%;
     display: flex;
     flex-direction: column;
     min-height: 0;
-    margin: 0 auto;
-    max-width: none;
     overflow: hidden;
+    flex: 1;
 }
-
 
 .form-page form {
     display: flex;
@@ -16,6 +18,7 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
+    flex: 1;
 }
 
 .form-grid {
@@ -24,6 +27,7 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
+    align-items: stretch;
 }
 
 .form-grid--centered {
@@ -33,16 +37,27 @@
     margin-right: auto;
 }
 
+/* Narrow form: Change Password etc. Width is YOUR number, not fit-content.
+   Two rows: fieldset fills the height, actions sit below it at the bottom. */
+.form-grid--narrow {
+    max-width: 380px;
+    width: 100%;
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr) auto;
+}
 
 .form-column {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: 8px;
+    padding: 0 12px;
     border: 1px solid var(--border, #ddd);
     border-radius: 6px;
     background: var(--surface, #fff);
     overflow-y: auto;
     overflow-x: hidden;
+    flex: 1;
 }
 
 .form-legend {
@@ -52,6 +67,7 @@
     margin: 0;
     font-size: 13px;
     font-weight: 400;
+    text-align: center;
 }
 
 .form-inline-row {
@@ -68,10 +84,30 @@
     flex: 0 0 96px;
 }
 
-
 .primary-button.is-saving:disabled,
 .secondary-button.is-saving:disabled {
     cursor: wait;
+}
+
+/* Buttons: OUTSIDE the fieldset, INSIDE the grid — same width as the form. */
+.form-actions {
+    display: flex;
+    gap: 8px;
+    flex: none;
+    margin-top: auto;
+    padding-top: 16px;
+    padding-bottom: 4px;
+}
+
+.form-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    /* <-- added: buttons centered wrt their form */
+    flex: none;
+    margin-top: auto;
+    padding-top: 16px;
+    padding-bottom: 4px;
 }
 
 @media (min-width: 900px) {

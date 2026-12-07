@@ -48,7 +48,6 @@ import "./AccountsTable.css";
 type Props = {
   onTitle?: (t: string) => void;
   onToast: (message: string, variant: ToastVariant) => void;
-  storenumber: number;
   onSessionExpired: () => void;
 };
 
@@ -101,7 +100,7 @@ function handlePrint(row: AccountRow) {
   w.print();
 }
 
-export default function AccountsTable({ onTitle, onToast, storenumber, onSessionExpired }: Props) {
+export default function AccountsTable({ onTitle, onToast, onSessionExpired }: Props) {
   const [view, setView] = useState<"list" | "new" | "edit">("list");
   const [rows, setRows] = useState<AccountRow[]>(() => getAccountCache());
   const [editing, setEditing] = useState<AccountRow | null>(null);
@@ -194,7 +193,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
 
   const openList = useCallback(async () => {
     try {
-      await syncAccounts(storenumber);
+      await syncAccounts();
       refreshFromCache();
     } catch (e) {
       onToast(getApiErrorMessage(e), "error");
@@ -202,7 +201,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     } finally {
       setLoading(false);
     }
-  }, [storenumber, onToast, onSessionExpired, refreshFromCache]);
+  }, [onToast, onSessionExpired, refreshFromCache]);
 
   useEffect(() => {
     if (opened.current) return;
@@ -230,7 +229,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
 
   async function openEdit(id: number) {
     try {
-      const fresh = await getFreshAccountForEdit(storenumber, id);
+      const fresh = await getFreshAccountForEdit(id);
       if (!fresh) {
         onToast("This account was deleted by another user", "error");
         refreshFromCache();
@@ -335,7 +334,7 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
     onTitle?.("Accounts");
     setView("list");
     try {
-      await syncAccounts(storenumber);
+      await syncAccounts();
       refreshFromCache(); //Show updated Data
     } catch (e) {
       onToast(getApiErrorMessage(e), "error");
@@ -350,7 +349,6 @@ export default function AccountsTable({ onTitle, onToast, storenumber, onSession
         initialAccount={view === "edit" ? (editing ?? undefined) : undefined}
         onCancel={handleBack}
         onToast={onToast}
-        storenumber={storenumber}
         onSessionExpired={onSessionExpired}
       />
     );
