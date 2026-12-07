@@ -2,9 +2,11 @@ import { useState, useRef } from "react";
 import type { FormEvent } from "react";
 import Field from "../../shared/Field";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
+import { isDirty } from "../../../lib/isDirty";
 import { postJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
 import type { ToastVariant } from "../../../types";
 import "../../shared/FormLayout.css";
+import { getPasswordError, getConfirmPasswordError } from "../../../lib/validation";
 
 // Change Password — user is INSIDE the app. Different from Forgot Password:
 // Forgot = outside the app, no old password, PIN proves identity.
@@ -18,54 +20,66 @@ type Props = {
   onSessionExpired: () => void;
   onCancel: () => void;
 };
+
+interface ChangePasswordFormState {
+  oldPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
 interface Errors {
   oldPassword: string;
   newPassword: string;
   confirmPassword: string;
 }
+
+const emptyForm: ChangePasswordFormState = { oldPassword: "", newPassword: "", confirmPassword: "" };
 const emptyErrors: Errors = { oldPassword: "", newPassword: "", confirmPassword: "" };
 
 export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel }: Props) {
-  const [oldPassword, setOldPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  // Single-object pattern, same as AccountForm / ContactInfoForm.
+  // base is always emptyForm here — there is no edit mode — but keeping it
+  // means isDirty / resetForm work the same way in all three forms.
+  const [form, setForm] = useState<ChangePasswordFormState>(emptyForm);
+  const [base] = useState<ChangePasswordFormState>(emptyForm);
   const [showOld, setShowOld] = useState(false);
   const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState<Errors>(emptyErrors);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const shown = (m: string) => (submitted ? m : "");
-  const isDirty = oldPassword !== "" || newPassword !== "" || confirmPassword !== "";
+  const dirty = isDirty(form, base);
 
-  function validateAll(next = { oldPassword, newPassword, confirmPassword }): Errors {
+  function resetForm() {
+    setForm(base);
+    setErrors(emptyErrors);
+    setSubmitted(false);
+  }
+
+  function validateAll(next: ChangePasswordFormState): Errors {
     return {
       oldPassword: next.oldPassword ? "" : "Please enter Old Password",
-      // Same minimum as registration. No max-length check on login/change — a max would leak policy.
-      newPassword: !next.newPassword
-        ? "Please enter New Password"
-        : next.newPassword.length < 8
-          ? "New Password must be at least 8 characters"
-          : next.newPassword === next.oldPassword
-            ? "New Password must be different from Old Password"
-            : "",
-      confirmPassword: !next.confirmPassword
-        ? "Please enter Confirm Password"
-        : next.confirmPassword !== next.newPassword
-          ? "Confirm Password does not match New Password"
-          : "",
+      newPassword:
+        getPasswordError(next.newPassword) ||
+        (next.newPassword && next.newPassword === next.oldPassword
+          ? "New Password must be different from Old Password"
+          : ""),
+      confirmPassword: getConfirmPasswordError(next.confirmPassword, next.newPassword),
     };
   }
-  function handleChange(field: keyof Errors, v: string) {
-    const setters = { oldPassword: setOldPassword, newPassword: setNewPassword, confirmPassword: setConfirmPassword };
-    setters[field](v);
-    if (submitted) setErrors(validateAll({ oldPassword, newPassword, confirmPassword, [field]: v }));
+
+  function handleChange(field: keyof ChangePasswordFormState, v: string) {
+    const next = { ...form, [field]: v };
+    setForm(next);
+    if (submitted) setErrors(validateAll(next));
   }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
-    const nextErrors = validateAll();
+    const nextErrors = validateAll(form);
     setErrors(nextErrors);
     setSubmitted(true);
     if (Object.values(nextErrors).some(Boolean)) {
@@ -76,7 +90,7 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
     }
     setSaving(true);
     try {
-      await postJson("/auth/change-password", { oldPassword, newPassword });
+      await postJson("/auth/change-password", { oldPassword: form.oldPassword, newPassword: form.newPassword });
       onToast("Password changed. Please login with your new password.", "success");
       // Backend deleted all sessions (incl. this one) — same as before. Log out.
       onSessionExpired();
@@ -100,12 +114,9 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
       setSaving(false);
     }
   }
+
   function handleCancel() {
-    setOldPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setErrors(emptyErrors);
-    setSubmitted(false);
+    resetForm();
     onCancel();
   }
 
@@ -119,7 +130,7 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
               id="cp-oldPassword"
               label="Old Password"
               type="password"
-              value={oldPassword}
+              value={form.oldPassword}
               onChange={(v) => handleChange("oldPassword", v)}
               error={shown(errors.oldPassword)}
               required
@@ -134,7 +145,7 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
               id="cp-newPassword"
               label="New Password"
               type="password"
-              value={newPassword}
+              value={form.newPassword}
               onChange={(v) => handleChange("newPassword", v)}
               error={shown(errors.newPassword)}
               required
@@ -148,22 +159,19 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
               id="cp-confirmPassword"
               label="Confirm Password"
               type="password"
-              value={confirmPassword}
+              value={form.confirmPassword}
               onChange={(v) => handleChange("confirmPassword", v)}
               error={shown(errors.confirmPassword)}
               required
               submitted={submitted}
               showEye
-              eyeOpen={showConfirm}
-              onToggleEye={() => setShowConfirm((s) => !s)}
+              eyeOpen={showConfirmPassword}
+              onToggleEye={() => setShowConfirmPassword((s) => !s)}
               autoComplete="new-password"
             />
           </fieldset>
           <div className="form-actions">
-            <button
-              type="submit"
-              className={`primary-button ${saving ? "is-saving" : ""}`}
-              disabled={saving || !isDirty}>
+            <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
               Change Password
             </button>
             <button
