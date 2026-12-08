@@ -1,100 +1,129 @@
-/* KeyConfigurationForm.css — two-column table inside the shared form shape.
-   Left = Keys (fixed). Right = Functionality (draggable). Modern, no Bootstrap.
-   Old code coloured the drag source green and the drop target red with inline
-   styles — same idea here, as classes: green tint = what you're holding,
-   red/blue outline = where it will land. */
+.key-config-grid {
+    grid-template-rows: minmax(0, 1fr) auto;
+}
 
 .key-config-column {
     padding-left: 0;
     padding-right: 0;
 }
 
-.key-config-hint {
-    margin: 0 12px 12px;
-    font-size: 12px;
-    color: var(--text-muted, #6c757d);
-}
-
+/* The box: old Bootstrap's border + radius, nothing else. */
 .key-config-table {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--border, #ddd);
+    border: 1px solid rgba(0, 0, 0, 0.175);
+    background-color: rgb(245, 245, 250);
 }
 
 .key-config-header,
 .key-config-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    /* old col-4 / col-8 */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
     align-items: stretch;
 }
 
+/* Header: one flat colour, different from the rows. */
 .key-config-header {
     font-size: 12px;
     font-weight: 600;
+    text-transform: uppercase;
     color: var(--text-muted, #6c757d);
-    border-bottom: 1px solid var(--border, #ddd);
+    background: #e9ecef;
+    border-bottom: 2px solid rgba(0, 0, 0, 0.175);
+    height: 2.3rem;
 }
 
 .key-config-header>div {
     padding: 8px 12px;
 }
 
+/* Header Keys cell: same right divider as the rows below it,
+   so the divider runs unbroken from header to last row. */
+.key-config-header>div:first-child {
+    border-right: 1px solid #c0bfbf;
+}
+
+/* Rows: NO background here — the zebra rule below paints every second
+   row. A background here would paint all rows the same colour and hide it. */
 .key-config-row {
-    border-bottom: 1px solid var(--border, #e9ecef);
+    border-bottom: 1px solid #c0bfbf;
+    height: 2.3rem;
+}
+
+/* Zebra: the header counts as child 1, so the rows at odd positions
+   (child 3, 5, 7…) are rows 2, 4, 6… — those get the shade.
+   Rows 1, 3, 5… stay white (the table's background shows through). */
+.key-config-row:nth-child(odd) {
+    background-color: rgb(240, 240, 250);
 }
 
 .key-config-row:last-child {
     border-bottom: 0;
 }
 
+.key-config-functionality:hover {
+    background-color: #fcfcfd;
+}
+
+/* Swapped but not yet saved — quiet blue marker, so you can see
+   exactly what Save will write. */
+.key-config-row.is-changed {
+    background: #f5f8ff;
+}
+
+.key-config-row.is-changed:hover {
+    background: #eef3ff;
+}
+
+/* Keys: plain text, old divider on the right. */
 .key-config-key {
     display: flex;
     align-items: center;
-    padding: 10px 12px;
-    border-right: 1px solid #a0b0ff;
-    /* old code's key/function divider */
+    gap: 5px;
+    border-right: 1px solid #c0bfbf;
+    padding-inline: 10px;
 }
 
+/* Real keycap — flat, no gradient, no shadow, so it stays simple:
+   white face, one thin border. */
 .key-config-key kbd {
     font-family: inherit;
-    font-size: 13px;
-    background: #f1f3f5;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #343a40;
+    background: #fff;
     border: 1px solid #dee2e6;
-    border-bottom-width: 2px;
     border-radius: 4px;
     padding: 2px 8px;
+    text-align: center;
 }
 
+.key-config-key-plus {
+    color: #adb5bd;
+    font-size: 12px;
+}
+
+/* Functionality: plain text, no pill, no margin, no background. */
 .key-config-functionality {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
     cursor: grab;
     user-select: none;
+    padding-inline: 20px;
 }
 
 .key-config-functionality:active {
     cursor: grabbing;
 }
 
-/* Drag source — old code: green. */
+/* Drag source: dimmed in place, still readable. */
 .key-config-functionality.is-dragging {
-    color: #1a7f37;
-    background: #e6f4ea;
+    opacity: 0.45;
 }
 
-/* Drop target — old code: red. */
+
+
+/* Drop target: flat blue tint, no dashed border. */
 .key-config-functionality.is-drop-target {
-    color: #cf222e;
-    outline: 1px solid #cf222e;
-    outline-offset: -1px;
-    background: #ffebe9;
-}
-
-.key-config-grip {
-    color: #adb5bd;
-    font-size: 14px;
-    letter-spacing: -2px;
+    background: #eef2ff;
 }
