@@ -5,8 +5,6 @@ import Field from "../../shared/Field";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
 import { isDirty } from "../../../lib/isDirty";
 import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
-import type { ToastVariant } from "../../../types";
-import "../../shared/FormLayout.css";
 import {
   getOptionsBillHeaderError,
   getOptionsSpecialMessageError,
@@ -16,6 +14,8 @@ import {
   getOptionsFontSizeError,
   getOptionsMenuPositionError,
 } from "../../../lib/validation";
+import type { ToastVariant } from "../../../types";
+import "../../shared/FormLayout.css";
 
 type Props = {
   onCancel: () => void;
@@ -40,8 +40,7 @@ interface OptionsFormState {
   cashHistory: string;
   screenTime: string;
 }
-
-interface OptionsErrors {
+interface SettingsErrors {
   billHeader: string;
   specialMessage: string;
   backupHistory: string;
@@ -50,7 +49,6 @@ interface OptionsErrors {
   fontSize: string;
   menuPosition: string;
 }
-
 const emptyForm: OptionsFormState = {
   billHeader: "",
   specialMessage: "",
@@ -68,8 +66,7 @@ const emptyForm: OptionsFormState = {
   cashHistory: "",
   screenTime: "",
 };
-
-const emptyErrors: OptionsErrors = {
+const emptyErrors: SettingsErrors = {
   billHeader: "",
   specialMessage: "",
   backupHistory: "",
@@ -78,10 +75,6 @@ const emptyErrors: OptionsErrors = {
   fontSize: "",
   menuPosition: "",
 };
-
-// API shape: booleans come back as "1"/"0", numbers as strings.
-// fromApi converts them once, so the form only ever deals with
-// booleans for checks and strings for text/number fields.
 function fromApi(o: Record<string, string | null>): OptionsFormState {
   const b = (k: string) => o[k] === "1";
   const n = (k: string) => (o[k] == null || o[k] === "" ? "" : String(Number(o[k])));
@@ -103,6 +96,32 @@ function fromApi(o: Record<string, string | null>): OptionsFormState {
     screenTime: n("screenTime"),
   };
 }
+// Payload builders kept separate so the split is visible, then merged into
+// ONE request in handleSubmit. The backend PUT "" writes both tables
+// (options + user_options) inside ONE eng.begin() — no partial success.
+function toStorePayload(f: OptionsFormState) {
+  return {
+    billHeader: f.billHeader.trim(),
+    specialMessage: f.specialMessage.trim(),
+    autoPrint: f.autoPrint,
+    printQRcode: f.printQRcode,
+    autoApplyGst: f.autoApplyGst,
+    autoApplyDiscount: f.autoApplyDiscount,
+    overridePrice: f.overridePrice,
+    stockAlerts: f.stockAlerts,
+    showCurrencyNotes: f.showCurrencyNotes,
+    recordImei: f.recordImei,
+    backupHistory: f.backupHistory === "" ? null : Number(f.backupHistory),
+    cashHistory: f.cashHistory === "" ? null : Number(f.cashHistory),
+  };
+}
+function toUserPayload(f: OptionsFormState) {
+  return {
+    fontSize: f.fontSize.trim(),
+    menuPosition: Number(f.menuPosition),
+    screenTime: f.screenTime === "" ? null : Number(f.screenTime),
+  };
+}
 
 type CheckKey =
   | "autoApplyGst"
@@ -113,7 +132,6 @@ type CheckKey =
   | "recordImei";
 type NullableKey = "backupHistory" | "cashHistory" | "screenTime";
 type StringKey = "billHeader" | "specialMessage" | "fontSize" | "menuPosition" | NullableKey;
-
 const CHECKS: { key: CheckKey; label: string }[] = [
   { key: "autoApplyGst", label: "Apply Gst automatically" },
   { key: "autoApplyDiscount", label: "Apply Discount automatically" },
@@ -124,10 +142,9 @@ const CHECKS: { key: CheckKey; label: string }[] = [
 ];
 
 export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Props) {
-  // Single-object pattern, same as AccountForm / ContactInfoForm / ChangePasswordForm.
   const [form, setForm] = useState<OptionsFormState>(emptyForm);
   const [base, setBase] = useState<OptionsFormState>(emptyForm);
-  const [errors, setErrors] = useState<OptionsErrors>(emptyErrors);
+  const [errors, setErrors] = useState<SettingsErrors>(emptyErrors);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -136,6 +153,9 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
   const shown = (msg: string) => (submitted ? msg : "");
 
   useEffect(() => {
+    // ONE GET. Backend GET "" already merges store (12) + user (3) rows
+    // into one 15-key dict, with fallback to the old store row for a
+    // user key that has no user_options row yet.
     getJson(`/options`)
       .then((d) => {
         const next = fromApi((d as { options: Record<string, string | null> }).options ?? {});
@@ -154,7 +174,6 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
     setErrors(emptyErrors);
     setSubmitted(false);
   }
-
   function handleCancelClick() {
     if (!dirty) {
       onCancel();
@@ -171,8 +190,7 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
     resetForm();
     onCancel();
   }
-
-  function validateAll(next: OptionsFormState): OptionsErrors {
+  function validateAll(next: OptionsFormState): SettingsErrors {
     return {
       billHeader: getOptionsBillHeaderError(next.billHeader),
       specialMessage: getOptionsSpecialMessageError(next.specialMessage),
@@ -183,33 +201,25 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
       menuPosition: getOptionsMenuPositionError(next.menuPosition),
     };
   }
-
   function handleCheck(field: CheckKey | "autoPrint" | "printQRcode", value: boolean) {
     const next = { ...form, [field]: value };
     setForm(next);
     if (submitted) setErrors(validateAll(next));
   }
-
   function handleChange(field: StringKey, value: string) {
-    if (field === "backupHistory" || field === "cashHistory" || field === "screenTime")
-      value = value.replace(/[^0-9]/g, "");
-    if (field === "fontSize") value = value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
     const next = { ...form, [field]: value };
     setForm(next);
     if (submitted) setErrors(validateAll(next));
   }
-
-  function handleToggleNullable(field: NullableKey, on: boolean, def: string) {
-    handleChange(field, on ? def : "");
+  function handleToggleNullable(key: NullableKey, on: boolean, def: string) {
+    const next = { ...form, [key]: on ? def : "" };
+    setForm(next);
+    if (submitted) setErrors(validateAll(next));
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
-    if (!dirty) {
-      onToast("No changes to update", "info");
-      return;
-    }
     const formEl = e.currentTarget;
     const nextErrors = validateAll(form);
     setErrors(nextErrors);
@@ -220,30 +230,14 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
       }, 0);
       return;
     }
-    // Null handling: same rule as the other forms.
-    // Empty optional field = null. Required fields are sent trimmed.
-    const payload = {
-      billHeader: form.billHeader.trim(),
-      specialMessage: form.specialMessage.trim(),
-      autoPrint: form.autoPrint,
-      printQRcode: form.printQRcode,
-      autoApplyGst: form.autoApplyGst,
-      autoApplyDiscount: form.autoApplyDiscount,
-      overridePrice: form.overridePrice,
-      stockAlerts: form.stockAlerts,
-      showCurrencyNotes: form.showCurrencyNotes,
-      recordImei: form.recordImei,
-      fontSize: form.fontSize.trim(),
-      menuPosition: Number(form.menuPosition),
-      backupHistory: form.backupHistory === "" ? null : Number(form.backupHistory),
-      cashHistory: form.cashHistory === "" ? null : Number(form.cashHistory),
-      screenTime: form.screenTime === "" ? null : Number(form.screenTime),
-    };
     setSaving(true);
     try {
-      const d = (await putJson("/options", payload)) as { options: Record<string, string | null> };
+      // ONE PUT, ONE transaction on the backend (PUT "").
+      // Store + user rows commit together or roll back together — no partial success.
+      const d = (await putJson("/options", { ...toStorePayload(form), ...toUserPayload(form) })) as {
+        options: Record<string, string | null>;
+      };
       onToast("Settings saved successfully", "success");
-      // Trust server response, not local values — same as the other forms.
       const next = fromApi(d.options ?? {});
       setForm(next);
       setBase(next);
@@ -271,8 +265,6 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
       submitted={submitted}
     />
   );
-
-  // Old form: Backup / Cash = plain checkbox, Screen Saver = switch. Keep that distinction.
   const nullableRow = (key: NullableKey, label: string, unit: string, def: string) => (
     <div key={key}>
       <Field
@@ -323,7 +315,6 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
               onChange={(v) => handleChange("specialMessage", v)}
               error={shown(errors.specialMessage)}
               required
-              //hint="Shift+Enter : Next line"
               submitted={submitted}
             />
             {checkRow("autoPrint", "Auto Bill Print")}

@@ -4,7 +4,7 @@ import ChangePasswordForm from "./ChangePasswordForm";
 import "./SettingsTabs.css";
 import type { ToastVariant } from "../../../types";
 import ContactInfoForm from "./ContactInfoForm";
-import FeedbackForm from "./feedbackForm.tsx";
+import FeedbackForm from "./FeedbackForm";
 
 type Props = {
   onCancel: () => void;
