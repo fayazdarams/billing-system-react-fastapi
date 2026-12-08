@@ -4,6 +4,7 @@ import Field from "../shared/Field";
 import ConfirmDialog from "../shared/ConfirmDialog";
 import { handleEnterAsTab } from "../../lib/enterAsTab";
 import { postJson, getApiErrorMessage } from "../../lib/api";
+import { isDirty } from "../../lib/isDirty";
 import {
   getConfirmPasswordError,
   getEmailError,
@@ -22,6 +23,16 @@ export interface RegisterModalProps {
   onToast: (message: string, variant: ToastVariant) => void;
 }
 
+interface RegisterFormState {
+  username: string;
+  password: string;
+  confirmPassword: string;
+  storeName: string;
+  mobile: string;
+  whatsapp: string;
+  email: string;
+}
+
 interface RegisterErrors {
   username: string;
   password: string;
@@ -31,6 +42,16 @@ interface RegisterErrors {
   whatsapp: string;
   email: string;
 }
+
+const emptyForm: RegisterFormState = {
+  username: "",
+  password: "",
+  confirmPassword: "",
+  storeName: "",
+  mobile: "",
+  whatsapp: "",
+  email: "",
+};
 
 const emptyErrors: RegisterErrors = {
   username: "",
@@ -43,13 +64,11 @@ const emptyErrors: RegisterErrors = {
 };
 
 export default function RegisterModal({ open, onClose, onToast }: RegisterModalProps) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [storeName, setStoreName] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
-  const [email, setEmail] = useState("");
+  // Single-object pattern, same as LoginCard / AccountForm / ContactInfoForm / ChangePasswordForm / OptionsForm.
+  // base is always emptyForm here — no edit mode — but keeping it means
+  // isDirty / resetForm work the same way as in the other forms.
+  const [form, setForm] = useState<RegisterFormState>(emptyForm);
+  const [base] = useState<RegisterFormState>(emptyForm);
   const [errors, setErrors] = useState<RegisterErrors>(emptyErrors);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -57,19 +76,20 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const isDirty =
-    username.trim() !== "" ||
-    password.trim() !== "" ||
-    confirmPassword.trim() !== "" ||
-    storeName.trim() !== "" ||
-    mobile.trim() !== "" ||
-    whatsapp.trim() !== "" ||
-    email.trim() !== "";
+  const dirty = isDirty(form, base);
+  const shown = (msg: string) => (submitted ? msg : "");
 
-  if (!open) return null;
+  function resetForm() {
+    setForm(base);
+    setErrors(emptyErrors);
+    setSubmitted(false);
+    setLoading(false);
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+  }
 
   function handleCancelClick() {
-    if (!isDirty) {
+    if (!dirty) {
       resetForm();
       onClose();
       return;
@@ -90,30 +110,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
     onClose();
   }
 
-  function resetForm() {
-    setUsername("");
-    setPassword("");
-    setConfirmPassword("");
-    setStoreName("");
-    setMobile("");
-    setWhatsapp("");
-    setEmail("");
-    setErrors(emptyErrors);
-    setSubmitted(false);
-    setLoading(false);
-    setShowPassword(false);
-    setShowConfirmPassword(false);
-  }
-
-  function validateAll(next: {
-    username: string;
-    password: string;
-    confirmPassword: string;
-    storeName: string;
-    mobile: string;
-    whatsapp: string;
-    email: string;
-  }): RegisterErrors {
+  function validateAll(next: RegisterFormState): RegisterErrors {
     return {
       username: getUsernameError(next.username),
       password: getPasswordError(next.password),
@@ -125,51 +122,24 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
     };
   }
 
-  function handleChange(name: string, value: string) {
-    if (name === "username") setUsername(value);
-    if (name === "password") setPassword(value);
-    if (name === "confirmPassword") setConfirmPassword(value);
-    if (name === "storeName") setStoreName(value);
-    if (name === "mobile") {
-      setMobile(value);
-      setWhatsapp(value);
-    }
-    if (name === "whatsapp") setWhatsapp(value);
-    if (name === "email") setEmail(value);
-    // After submit, re-validate all fields from new value. Single setErrors.
-    // FIX: removed duplicate first setErrors for password/mobile above.
-    if (submitted) {
-      const next = {
-        username: name === "username" ? value : username,
-        password: name === "password" ? value : password,
-        confirmPassword: name === "confirmPassword" ? value : confirmPassword,
-        storeName: name === "storeName" ? value : storeName,
-        mobile: name === "mobile" ? value : mobile,
-        whatsapp: name === "whatsapp" ? value : name === "mobile" ? value : whatsapp,
-        email: name === "email" ? value : email,
-      };
-      setErrors(validateAll(next));
-    }
+  function handleChange(field: keyof RegisterFormState, value: string) {
+    // WhatsApp auto-fill: kept, same as AccountForm. Typing Mobile also fills WhatsApp.
+    const next = { ...form, [field]: value };
+    if (field === "mobile") next.whatsapp = value;
+    setForm(next);
+    if (submitted) setErrors(validateAll(next));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
-    const form = event.currentTarget;
-    const nextErrors = validateAll({
-      username,
-      password,
-      confirmPassword,
-      storeName,
-      mobile,
-      whatsapp,
-      email,
-    });
+    const formEl = event.currentTarget;
+    const nextErrors = validateAll(form);
     setErrors(nextErrors);
     setSubmitted(true);
     if (Object.values(nextErrors).some(Boolean)) {
       setTimeout(() => {
-        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       }, 0);
       return;
     }
@@ -178,19 +148,19 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
     const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s
     try {
       const data = await postJson("/register", {
-        username,
-        password,
-        confirmPassword,
-        storeName,
-        mobile,
-        whatsapp,
-        email,
+        username: form.username,
+        password: form.password,
+        confirmPassword: form.confirmPassword,
+        storeName: form.storeName,
+        mobile: form.mobile,
+        whatsapp: form.whatsapp,
+        email: form.email,
       });
 
       onToast(data.message, "success");
       resetForm();
       setTimeout(() => {
-        form.querySelector<HTMLElement>("#register-username")?.focus();
+        formEl.querySelector<HTMLElement>("#register-username")?.focus();
       }, 0);
     } catch (error) {
       onToast(getApiErrorMessage(error), "error");
@@ -200,7 +170,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
     }
   }
 
-  const shown = (msg: string) => (submitted ? msg : "");
+  if (!open) return null;
 
   return (
     <div className="modal-backdrop" role="presentation">
@@ -214,7 +184,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
               <Field
                 id="register-username"
                 label="UserName"
-                value={username}
+                value={form.username}
                 onChange={(value) => handleChange("username", value)}
                 error={shown(errors.username)}
                 required
@@ -226,7 +196,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
                 id="register-password"
                 label="Password"
                 type="password"
-                value={password}
+                value={form.password}
                 onChange={(value) => handleChange("password", value)}
                 error={shown(errors.password)}
                 required
@@ -240,7 +210,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
                 id="register-confirm"
                 label="Confirm Password"
                 type="password"
-                value={confirmPassword}
+                value={form.confirmPassword}
                 onChange={(value) => handleChange("confirmPassword", value)}
                 error={shown(errors.confirmPassword)}
                 required
@@ -255,7 +225,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
               <Field
                 id="register-store"
                 label="StoreName"
-                value={storeName}
+                value={form.storeName}
                 onChange={(value) => handleChange("storeName", value)}
                 error={shown(errors.storeName)}
                 required
@@ -264,7 +234,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
               <Field
                 id="register-mobile"
                 label="Mobile"
-                value={mobile}
+                value={form.mobile}
                 onChange={(value) => handleChange("mobile", value)}
                 error={shown(errors.mobile)}
                 required
@@ -275,7 +245,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
               <Field
                 id="register-whatsapp"
                 label="WhatsApp"
-                value={whatsapp}
+                value={form.whatsapp}
                 onChange={(value) => handleChange("whatsapp", value)}
                 error={shown(errors.whatsapp)}
                 required
@@ -287,15 +257,15 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
                 id="register-email"
                 label="Email"
                 type="email"
-                value={email}
+                value={form.email}
                 onChange={(value) => handleChange("email", value)}
                 error={shown(errors.email)}
                 autoComplete="email"
               />
             </div>
           </div>
-          <div className="actions">
-            <button type="submit" className="primary-button" disabled={loading}>
+          <div className="form-actions">
+            <button type="submit" className="primary-button" disabled={loading || !dirty}>
               Submit
             </button>
             <button type="button" className="secondary-button" onClick={handleCancelClick} disabled={loading}>

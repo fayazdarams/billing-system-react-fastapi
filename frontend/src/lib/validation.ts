@@ -44,6 +44,16 @@ export function getConfirmPasswordError(password: string, confirm: string): stri
   return "";
 }
 
+export function getOldPasswordError(value: string): string {
+  if (!value) return "Please enter Old Password";
+  return "";
+}
+
+export function getNewPasswordDifferentError(newPassword: string, oldPassword: string): string {
+  if (newPassword && newPassword === oldPassword) return "New Password must be different from Old Password";
+  return "";
+}
+
 export function getStoreNameError(value: string): string {
   if (!value.trim()) return "Please enter Store Name";
   return "";
@@ -169,5 +179,49 @@ export function getAccountAadharError(value: string): string {
   if (v[0] === "0" || v[0] === "1") return "Aadhar cannot start with 0 or 1";
   // Rule 2 — digit 12 is a Verhoeff checksum over digits 1-12.
   if (!isValidAadhar(v)) return "Please enter a valid Aadhar (checksum failed)";
+  return "";
+}
+
+// ---- OptionsForm ----
+
+function getOptionsIntegerRangeError(value: string, min: number, max: number, label: string): string {
+  // Empty = feature off, not an error — same as the form's old num() helper.
+  if (!value.trim()) return "";
+  const n = Number(value.trim());
+  if (!Number.isInteger(n) || n < min || n > max) return `${label} must be between ${min} and ${max}`;
+  return "";
+}
+
+export function getOptionsBillHeaderError(value: string): string {
+  if (!value.trim()) return "Please enter Bill Header";
+  return "";
+}
+
+export function getOptionsSpecialMessageError(value: string): string {
+  if (!value.trim()) return "Please enter Special Message";
+  return "";
+}
+
+export function getOptionsBackupHistoryError(value: string): string {
+  return getOptionsIntegerRangeError(value, 1, 30, "Delete Backup History");
+}
+
+export function getOptionsCashHistoryError(value: string): string {
+  return getOptionsIntegerRangeError(value, 1, 30, "Delete Cash Bills");
+}
+
+export function getOptionsScreenTimeError(value: string): string {
+  return getOptionsIntegerRangeError(value, 1, 300, "Screen Timer");
+}
+
+export function getOptionsFontSizeError(value: string): string {
+  const n = Number(value.trim());
+  if (!Number.isFinite(n) || n < 0.7 || n > 1.25) return "Font Size must be between 0.7 and 1.25";
+  return "";
+}
+
+export function getOptionsMenuPositionError(value: string): string {
+  const v = value.trim();
+  if (v !== "0" && v !== "1") return "Menu Position must be Left or Right";
   return "";
 }

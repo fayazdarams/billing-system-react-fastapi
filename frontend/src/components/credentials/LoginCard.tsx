@@ -5,6 +5,7 @@ import RegisterModal from "./RegisterModal";
 import ForgotPasswordModal from "./ForgotPasswordModal";
 import { getJson, postJson, getApiErrorMessage } from "../../lib/api";
 import { handleEnterAsTab } from "../../lib/enterAsTab";
+import { isDirty } from "../../lib/isDirty";
 import { getLoginPasswordError, getLoginUsernameError } from "../../lib/validation";
 import type { ToastVariant } from "../../types";
 import "./LoginCard.css";
@@ -20,33 +21,61 @@ export interface LoginCardProps {
   onLoginSuccess: (user: LoggedInUser) => void;
 }
 
+interface LoginFormState {
+  uname: string;
+  pswd: string;
+}
+
 interface LoginErrors {
   uname: string;
   pswd: string;
 }
 
+const emptyForm: LoginFormState = { uname: "", pswd: "" };
+const emptyErrors: LoginErrors = { uname: "", pswd: "" };
+
 export default function LoginCard({ onToast, onLoginSuccess }: LoginCardProps) {
-  const [uname, setUname] = useState("");
-  const [pswd, setPswd] = useState("");
-  const [errors, setErrors] = useState<LoginErrors>({ uname: "", pswd: "" });
+  // Single-object pattern, same as AccountForm / ContactInfoForm / ChangePasswordForm / OptionsForm.
+  // base is always emptyForm here — no edit mode, no loaded record — but keeping it
+  // means isDirty / reset work the same way as in the settings forms.
+  const [form, setForm] = useState<LoginFormState>(emptyForm);
+  const [base] = useState<LoginFormState>(emptyForm);
+  const [errors, setErrors] = useState<LoginErrors>(emptyErrors);
+  const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const dirty = isDirty(form, base);
+  const shown = (msg: string) => (submitted ? msg : "");
+
+  function validateAll(next: LoginFormState): LoginErrors {
+    return {
+      uname: getLoginUsernameError(next.uname),
+      pswd: getLoginPasswordError(next.pswd),
+    };
+  }
+
+  function handleChange(field: keyof LoginFormState, value: string) {
+    const next = { ...form, [field]: value };
+    setForm(next);
+    if (submitted) setErrors(validateAll(next));
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
-    const form = event.currentTarget;
-    const nextErrors: LoginErrors = { uname: getLoginUsernameError(uname), pswd: getLoginPasswordError(pswd) };
+    const formEl = event.currentTarget;
+    const nextErrors = validateAll(form);
     setErrors(nextErrors);
-    if (nextErrors.uname || nextErrors.pswd) {
-      setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+    setSubmitted(true);
+    if (Object.values(nextErrors).some(Boolean)) {
+      setTimeout(() => formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
       return;
     }
     setLoading(true);
     try {
-      await postJson("/login", { username: uname.trim(), password: pswd });
+      await postJson("/login", { username: form.uname.trim(), password: form.pswd });
       const me = (await getJson("/me")) as LoggedInUser;
       onLoginSuccess(me);
     } catch (error) {
@@ -63,33 +92,29 @@ export default function LoginCard({ onToast, onLoginSuccess }: LoginCardProps) {
           <Field
             id="login-username"
             label="User Name"
-            value={uname}
-            onChange={(value) => {
-              setUname(value);
-              if (errors.uname) setErrors((prev) => ({ ...prev, uname: "" }));
-            }}
-            error={errors.uname}
+            value={form.uname}
+            onChange={(value) => handleChange("uname", value)}
+            error={shown(errors.uname)}
             required
             autoFocus
             autoComplete="username"
+            submitted={submitted}
           />
           <Field
             id="login-password"
             label="Password"
             type="password"
-            value={pswd}
-            onChange={(value) => {
-              setPswd(value);
-              if (errors.pswd) setErrors((prev) => ({ ...prev, pswd: "" }));
-            }}
-            error={errors.pswd}
+            value={form.pswd}
+            onChange={(value) => handleChange("pswd", value)}
+            error={shown(errors.pswd)}
             required
             autoComplete="current-password"
             showEye
             eyeOpen={showPassword}
             onToggleEye={() => setShowPassword((current) => !current)}
+            submitted={submitted}
           />
-          <button type="submit" className="primary-button login-only-button" disabled={loading}>
+          <button type="submit" className="primary-button login-only-button" disabled={loading || !dirty}>
             Login
           </button>
         </form>
@@ -105,11 +130,11 @@ export default function LoginCard({ onToast, onLoginSuccess }: LoginCardProps) {
       </section>
       <RegisterModal open={showRegister} onClose={() => setShowRegister(false)} onToast={onToast} />
       <ForgotPasswordModal
-        key={uname}
+        key={form.uname}
         open={showForgot}
         onClose={() => setShowForgot(false)}
         onToast={onToast}
-        initialUsername={uname}
+        initialUsername={form.uname}
       />
     </>
   );

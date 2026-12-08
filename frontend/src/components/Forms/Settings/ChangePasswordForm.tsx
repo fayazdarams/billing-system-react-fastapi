@@ -6,7 +6,12 @@ import { isDirty } from "../../../lib/isDirty";
 import { postJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
 import type { ToastVariant } from "../../../types";
 import "../../shared/FormLayout.css";
-import { getPasswordError, getConfirmPasswordError } from "../../../lib/validation";
+import {
+  getOldPasswordError,
+  getPasswordError,
+  getConfirmPasswordError,
+  getNewPasswordDifferentError,
+} from "../../../lib/validation";
 
 // Change Password — user is INSIDE the app. Different from Forgot Password:
 // Forgot = outside the app, no old password, PIN proves identity.
@@ -60,13 +65,10 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
 
   function validateAll(next: ChangePasswordFormState): Errors {
     return {
-      oldPassword: next.oldPassword ? "" : "Please enter Old Password",
+      oldPassword: getOldPasswordError(next.oldPassword),
       newPassword:
-        getPasswordError(next.newPassword) ||
-        (next.newPassword && next.newPassword === next.oldPassword
-          ? "New Password must be different from Old Password"
-          : ""),
-      confirmPassword: getConfirmPasswordError(next.confirmPassword, next.newPassword),
+        getPasswordError(next.newPassword) || getNewPasswordDifferentError(next.newPassword, next.oldPassword),
+      confirmPassword: getConfirmPasswordError(next.newPassword, next.confirmPassword),
     };
   }
 

@@ -127,7 +127,6 @@ export default function AccountForm({ initialAccount, onCancel, onToast, onSessi
   const formRef = useRef<HTMLFormElement>(null);
 
   const dirty = isDirty(form, base);
-  console.log("initialAccount: ", initialAccount);
 
   function handleCancelClick() {
     if (!dirty) {

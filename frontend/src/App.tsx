@@ -32,7 +32,7 @@ export default function App() {
   // Auto-login: on app load, ask backend if HttpOnly cookie is still valid
 
   function handleLoginSuccess(loggedInUser: LoggedInUser) {
-    syncAccounts(loggedInUser.storenumber).catch(() => {});
+    syncAccounts().catch(() => {});
     setUser(loggedInUser);
   }
 
@@ -156,7 +156,6 @@ export default function App() {
           </div>
         ) : user ? (
           <MainApp
-            storenumber={user.storenumber}
             storeName={user.storeName}
             username={user.username}
             onLogout={handleLogout}

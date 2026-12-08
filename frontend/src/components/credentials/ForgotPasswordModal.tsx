@@ -20,31 +20,54 @@ export interface ForgotPasswordModalProps {
   initialUsername: string;
 }
 
+interface ForgotFormState {
+  username: string;
+  code: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
+// Factory, not a plain constant: the empty form depends on the
+// initialUsername prop, so each call builds a fresh object.
+const emptyForm = (initialUsername: string): ForgotFormState => ({
+  username: initialUsername,
+  code: "",
+  newPassword: "",
+  confirmNewPassword: "",
+});
+
+interface ForgotErrors {
+  username: string;
+  code: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
+const emptyErrors: ForgotErrors = { username: "", code: "", newPassword: "", confirmNewPassword: "" };
+const emptyAttempted = { 1: false, 2: false, 3: false };
+
 export default function ForgotPasswordModal({ open, onClose, onToast, initialUsername }: ForgotPasswordModalProps) {
   const [step, setStep] = useState(1);
-  const [username, setUsername] = useState(initialUsername);
-  const [code, setCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmNewPassword, setConfirmNewPassword] = useState("");
-  const [errors, setErrors] = useState({ username: "", code: "", newPassword: "", confirmNewPassword: "" });
-  // FIX: like Register `submitted` - error only after Next for that step. No onBlur.
-  const [attempted, setAttempted] = useState({ 1: false, 2: false, 3: false });
+  // Single-object pattern, same as the other forms.
+  // base = the initial username from Login — reset goes back to it, not to "".
+  const [form, setForm] = useState<ForgotFormState>(() => emptyForm(initialUsername));
+  const [base] = useState<ForgotFormState>(() => emptyForm(initialUsername));
+  const [errors, setErrors] = useState<ForgotErrors>(emptyErrors);
+  // Per-step attempted, not one global submitted: error only after Next for that step. No onBlur.
+  const [attempted, setAttempted] = useState(emptyAttempted);
   const [loading, setLoading] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   if (!open) return null;
 
-  // FIX: reset on EXIT, not on entry. No useEffect on `open` - that caused flash of old errors.
-  // `finished` + timer removed - success/failure is shown in Toast, not in form.
+  // Reset on EXIT, not on entry. No useEffect on `open` - that caused flash of old errors.
+  // Success/failure is shown in Toast, not in form.
   function resetForm() {
     setStep(1);
-    setUsername(initialUsername);
-    setCode("");
-    setNewPassword("");
-    setConfirmNewPassword("");
-    setErrors({ username: "", code: "", newPassword: "", confirmNewPassword: "" });
-    setAttempted({ 1: false, 2: false, 3: false });
+    setForm(base);
+    setErrors(emptyErrors);
+    setAttempted(emptyAttempted);
     setLoading(false);
     setShowNewPassword(false);
     setShowConfirmPassword(false);
@@ -55,26 +78,44 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
     onClose();
   }
 
+  // Validate only the current step's fields — same validators as before,
+  // now in one function instead of three inline blocks in handleNext.
+  function validateStep(stepNo: number, next: ForgotFormState): ForgotErrors {
+    if (stepNo === 1) return { ...emptyErrors, username: getLoginUsernameError(next.username) };
+    if (stepNo === 2) return { ...emptyErrors, code: getVerificationCodeError(next.code) };
+    return {
+      ...emptyErrors,
+      newPassword: getPasswordError(next.newPassword),
+      confirmNewPassword: getConfirmPasswordError(next.newPassword, next.confirmNewPassword),
+    };
+  }
+
+  function handleChange(field: keyof ForgotFormState, value: string) {
+    const next = { ...form, [field]: value };
+    setForm(next);
+    if (attempted[step as 1 | 2 | 3]) setErrors(validateStep(step, next));
+  }
+
   async function handleNext(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
-    const form = event.currentTarget; // capture before setTimeout - event goes null after handler
+    const formEl = event.currentTarget; // capture before setTimeout - event goes null after handler
+    setAttempted((p) => ({ ...p, [step]: true }));
+    const nextErrors = validateStep(step, form);
+    setErrors(nextErrors);
     if (step === 1) {
-      setAttempted((p) => ({ ...p, 1: true }));
-      const err = getLoginUsernameError(username);
-      setErrors((p) => ({ ...p, username: err }));
-      if (err) {
-        setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+      if (nextErrors.username) {
+        setTimeout(() => formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
         return;
       }
       setLoading(true);
       try {
-        const data = await postJson("/forgot-password", { username: username.trim() });
+        const data = await postJson("/forgot-password", { username: form.username.trim() });
         onToast(data.message, "success");
         setStep(2);
       } catch (e) {
         onToast(getApiErrorMessage(e), "error");
-        // FIX: API error - focus username so user can retype (like code step).
+        // API error - focus username so user can retype (like code step).
         setTimeout(() => {
           const el = document.getElementById("forgot-username") as HTMLInputElement | null;
           el?.focus();
@@ -86,16 +127,13 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
       return;
     }
     if (step === 2) {
-      setAttempted((p) => ({ ...p, 2: true }));
-      const err = getVerificationCodeError(code);
-      setErrors((p) => ({ ...p, code: err }));
-      if (err) {
-        setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+      if (nextErrors.code) {
+        setTimeout(() => formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
         return;
       }
       setLoading(true);
       try {
-        await postJson("/verify-code", { username: username.trim(), code });
+        await postJson("/verify-code", { username: form.username.trim(), code: form.code });
         setStep(3);
       } catch (e) {
         onToast(getApiErrorMessage(e), "error");
@@ -110,29 +148,25 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
       return;
     }
     // Step 3
-    setAttempted((p) => ({ ...p, 3: true }));
-    const pwErr = getPasswordError(newPassword);
-    const cfErr = getConfirmPasswordError(newPassword, confirmNewPassword);
-    setErrors((p) => ({ ...p, newPassword: pwErr, confirmNewPassword: cfErr }));
-    if (pwErr || cfErr) {
-      setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+    if (nextErrors.newPassword || nextErrors.confirmNewPassword) {
+      setTimeout(() => formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
       return;
     }
     setLoading(true);
     try {
       const data = await postJson("/reset-password", {
-        username: username.trim(),
-        code,
-        newPassword,
-        confirmPassword: confirmNewPassword,
+        username: form.username.trim(),
+        code: form.code,
+        newPassword: form.newPassword,
+        confirmPassword: form.confirmNewPassword,
       });
-      // FIX: success in Toast, not in form. No forgot-success, no 1s timer.
+      // Success in Toast, not in form. No forgot-success, no 1s timer.
       onToast(data.message, "success");
       resetForm();
       onClose();
     } catch (e) {
       onToast(getApiErrorMessage(e), "error");
-      // FIX: stay on Step 3 on failure, focus first invalid / new password.
+      // Stay on Step 3 on failure, focus first invalid / new password.
       setTimeout(() => document.getElementById("forgot-new")?.focus(), 0);
     } finally {
       setLoading(false);
@@ -140,29 +174,6 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
   }
 
   const shown = (stepNo: 1 | 2 | 3, msg: string) => (attempted[stepNo] ? msg : "");
-
-  function handleUsername(v: string) {
-    setUsername(v);
-    if (attempted[1]) setErrors((p) => ({ ...p, username: getLoginUsernameError(v) }));
-  }
-  function handleCode(v: string) {
-    setCode(v);
-    if (attempted[2]) setErrors((p) => ({ ...p, code: getVerificationCodeError(v) }));
-  }
-  function handleNewPw(v: string) {
-    setNewPassword(v);
-    if (attempted[3]) {
-      setErrors((p) => ({
-        ...p,
-        newPassword: getPasswordError(v),
-        confirmNewPassword: getConfirmPasswordError(v, confirmNewPassword),
-      }));
-    }
-  }
-  function handleConfirmPw(v: string) {
-    setConfirmNewPassword(v);
-    if (attempted[3]) setErrors((p) => ({ ...p, confirmNewPassword: getConfirmPasswordError(newPassword, v) }));
-  }
 
   return (
     <div className="modal-backdrop" role="presentation">
@@ -176,8 +187,8 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
             <Field
               id="forgot-username"
               label="User Name"
-              value={username}
-              onChange={handleUsername}
+              value={form.username}
+              onChange={(v) => handleChange("username", v)}
               error={shown(1, errors.username)}
               required
               autoFocus
@@ -186,12 +197,12 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
           )}
           {step === 2 && (
             <>
-              <Field id="forgot-username-locked" label="User Name" value={username} onChange={() => {}} disabled />
+              <Field id="forgot-username-locked" label="User Name" value={form.username} onChange={() => {}} disabled />
               <Field
                 id="forgot-code"
                 label="Verification Code"
-                value={code}
-                onChange={handleCode}
+                value={form.code}
+                onChange={(v) => handleChange("code", v)}
                 error={shown(2, errors.code)}
                 required
                 autoFocus
@@ -206,8 +217,8 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
                 id="forgot-new"
                 label="New Password"
                 type="password"
-                value={newPassword}
-                onChange={handleNewPw}
+                value={form.newPassword}
+                onChange={(v) => handleChange("newPassword", v)}
                 error={shown(3, errors.newPassword)}
                 required
                 autoComplete="new-password"
@@ -221,8 +232,8 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
                 id="forgot-confirm"
                 label="Confirm New Password"
                 type="password"
-                value={confirmNewPassword}
-                onChange={handleConfirmPw}
+                value={form.confirmNewPassword}
+                onChange={(v) => handleChange("confirmNewPassword", v)}
                 error={shown(3, errors.confirmNewPassword)}
                 required
                 autoComplete="new-password"
@@ -237,7 +248,7 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
             Enter the 6-digit code sent to your registered mobile number.
           </p>
 
-          <div className="actions">
+          <div className="form-actions">
             <button type="submit" className="primary-button" disabled={loading}>
               Next
             </button>

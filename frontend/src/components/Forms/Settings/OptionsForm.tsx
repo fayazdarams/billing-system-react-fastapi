@@ -3,16 +3,45 @@ import ConfirmDialog from "../../shared/ConfirmDialog";
 import type { FormEvent } from "react";
 import Field from "../../shared/Field";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
+import { isDirty } from "../../../lib/isDirty";
 import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
 import type { ToastVariant } from "../../../types";
 import "../../shared/FormLayout.css";
+import {
+  getOptionsBillHeaderError,
+  getOptionsSpecialMessageError,
+  getOptionsBackupHistoryError,
+  getOptionsCashHistoryError,
+  getOptionsScreenTimeError,
+  getOptionsFontSizeError,
+  getOptionsMenuPositionError,
+} from "../../../lib/validation";
 
 type Props = {
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
 };
-interface SettingsErrors {
+
+interface OptionsFormState {
+  billHeader: string;
+  specialMessage: string;
+  autoPrint: boolean;
+  printQRcode: boolean;
+  autoApplyGst: boolean;
+  autoApplyDiscount: boolean;
+  overridePrice: boolean;
+  stockAlerts: boolean;
+  showCurrencyNotes: boolean;
+  recordImei: boolean;
+  fontSize: string;
+  menuPosition: string;
+  backupHistory: string;
+  cashHistory: string;
+  screenTime: string;
+}
+
+interface OptionsErrors {
   billHeader: string;
   specialMessage: string;
   backupHistory: string;
@@ -21,7 +50,26 @@ interface SettingsErrors {
   fontSize: string;
   menuPosition: string;
 }
-const emptyErrors: SettingsErrors = {
+
+const emptyForm: OptionsFormState = {
+  billHeader: "",
+  specialMessage: "",
+  autoPrint: true,
+  printQRcode: true,
+  autoApplyGst: true,
+  autoApplyDiscount: true,
+  overridePrice: true,
+  stockAlerts: true,
+  showCurrencyNotes: false,
+  recordImei: true,
+  fontSize: "1.1",
+  menuPosition: "0",
+  backupHistory: "",
+  cashHistory: "",
+  screenTime: "",
+};
+
+const emptyErrors: OptionsErrors = {
   billHeader: "",
   specialMessage: "",
   backupHistory: "",
@@ -31,7 +79,10 @@ const emptyErrors: SettingsErrors = {
   menuPosition: "",
 };
 
-function fromApi(o: Record<string, string | null>) {
+// API shape: booleans come back as "1"/"0", numbers as strings.
+// fromApi converts them once, so the form only ever deals with
+// booleans for checks and strings for text/number fields.
+function fromApi(o: Record<string, string | null>): OptionsFormState {
   const b = (k: string) => o[k] === "1";
   const n = (k: string) => (o[k] == null || o[k] === "" ? "" : String(Number(o[k])));
   return {
@@ -52,7 +103,18 @@ function fromApi(o: Record<string, string | null>) {
     screenTime: n("screenTime"),
   };
 }
-const CHECKS: { key: string; label: string }[] = [
+
+type CheckKey =
+  | "autoApplyGst"
+  | "autoApplyDiscount"
+  | "overridePrice"
+  | "stockAlerts"
+  | "showCurrencyNotes"
+  | "recordImei";
+type NullableKey = "backupHistory" | "cashHistory" | "screenTime";
+type StringKey = "billHeader" | "specialMessage" | "fontSize" | "menuPosition" | NullableKey;
+
+const CHECKS: { key: CheckKey; label: string }[] = [
   { key: "autoApplyGst", label: "Apply Gst automatically" },
   { key: "autoApplyDiscount", label: "Apply Discount automatically" },
   { key: "overridePrice", label: "Allow Override price" },
@@ -62,78 +124,39 @@ const CHECKS: { key: string; label: string }[] = [
 ];
 
 export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Props) {
-  const [billHeader, setBillHeader] = useState("");
-  const [specialMessage, setSpecialMessage] = useState("");
-  const [autoPrint, setAutoPrint] = useState(true);
-  const [printQRcode, setPrintQRcode] = useState(true);
-  const [autoApplyGst, setAutoApplyGst] = useState(true);
-  const [autoApplyDiscount, setAutoApplyDiscount] = useState(true);
-  const [overridePrice, setOverridePrice] = useState(true);
-  const [stockAlerts, setStockAlerts] = useState(true);
-  const [showCurrencyNotes, setShowCurrencyNotes] = useState(false);
-  const [recordImei, setRecordImei] = useState(true);
-  const [fontSize, setFontSize] = useState("1.1");
-  const [menuPosition, setMenuPosition] = useState("0");
-  const [backupHistory, setBackupHistory] = useState("");
-  const [cashHistory, setCashHistory] = useState("");
-  const [screenTime, setScreenTime] = useState("");
-  const [errors, setErrors] = useState<SettingsErrors>(emptyErrors);
+  // Single-object pattern, same as AccountForm / ContactInfoForm / ChangePasswordForm.
+  const [form, setForm] = useState<OptionsFormState>(emptyForm);
+  const [base, setBase] = useState<OptionsFormState>(emptyForm);
+  const [errors, setErrors] = useState<OptionsErrors>(emptyErrors);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
-  const shown = (msg: string) => (submitted ? msg : "");
   const [showConfirm, setShowConfirm] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const [base, setBase] = useState(() => fromApi({}));
-  const setters: Record<string, (v: never) => void> = {
-    billHeader: setBillHeader as never,
-    specialMessage: setSpecialMessage as never,
-    autoPrint: setAutoPrint as never,
-    printQRcode: setPrintQRcode as never,
-    autoApplyGst: setAutoApplyGst as never,
-    autoApplyDiscount: setAutoApplyDiscount as never,
-    overridePrice: setOverridePrice as never,
-    stockAlerts: setStockAlerts as never,
-    showCurrencyNotes: setShowCurrencyNotes as never,
-    recordImei: setRecordImei as never,
-    fontSize: setFontSize as never,
-    menuPosition: setMenuPosition as never,
-    backupHistory: setBackupHistory as never,
-    cashHistory: setCashHistory as never,
-    screenTime: setScreenTime as never,
-  };
-  const current = {
-    billHeader,
-    specialMessage,
-    autoPrint,
-    printQRcode,
-    autoApplyGst,
-    autoApplyDiscount,
-    overridePrice,
-    stockAlerts,
-    showCurrencyNotes,
-    recordImei,
-    fontSize,
-    menuPosition,
-    backupHistory,
-    cashHistory,
-    screenTime,
-  };
-  const isDirty = Object.keys(base).some((k) => (base as never)[k] !== (current as never)[k]);
-  function apply(next: ReturnType<typeof fromApi>) {
-    (Object.keys(next) as (keyof typeof next)[]).forEach((k) => setters[k](next[k] as never));
-    setBase(next);
-  }
+  const dirty = isDirty(form, base);
+  const shown = (msg: string) => (submitted ? msg : "");
+
   useEffect(() => {
     getJson(`/options`)
-      .then((d) => apply(fromApi((d as { options: Record<string, string | null> }).options ?? {})))
+      .then((d) => {
+        const next = fromApi((d as { options: Record<string, string | null> }).options ?? {});
+        setForm(next);
+        setBase(next);
+      })
       .catch((err) => {
         onToast(getApiErrorMessage(err), "error");
         if (getApiErrorStatus(err) === 401) onSessionExpired();
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function resetForm() {
+    setForm(base);
+    setErrors(emptyErrors);
+    setSubmitted(false);
+  }
+
   function handleCancelClick() {
-    if (!isDirty) {
+    if (!dirty) {
       onCancel();
       return;
     }
@@ -148,83 +171,86 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
     resetForm();
     onCancel();
   }
-  function resetForm() {
-    apply(base);
-    setErrors(emptyErrors);
-    setSubmitted(false);
-  }
-  function validateAll(next: typeof current): SettingsErrors {
-    const num = (v: string, min: number, max: number, label: string) => {
-      if (v === "") return "";
-      const n = Number(v);
-      return !Number.isInteger(n) || n < min || n > max ? `${label} must be between ${min} and ${max}` : "";
-    };
+
+  function validateAll(next: OptionsFormState): OptionsErrors {
     return {
-      billHeader: next.billHeader.trim() ? "" : "Please enter Bill Header",
-      specialMessage: next.specialMessage.trim() ? "" : "Please enter Special Message",
-      backupHistory: num(next.backupHistory, 1, 30, "Delete Backup History"),
-      cashHistory: num(next.cashHistory, 1, 30, "Delete Cash Bills"),
-      screenTime: num(next.screenTime, 1, 300, "Screen Timer"),
-      fontSize:
-        Number(next.fontSize) >= 0.7 && Number(next.fontSize) <= 1.25 ? "" : "Font Size must be between 0.7 and 1.25",
-      menuPosition: next.menuPosition === "0" || next.menuPosition === "1" ? "" : "Menu Position must be Left or Right",
+      billHeader: getOptionsBillHeaderError(next.billHeader),
+      specialMessage: getOptionsSpecialMessageError(next.specialMessage),
+      backupHistory: getOptionsBackupHistoryError(next.backupHistory),
+      cashHistory: getOptionsCashHistoryError(next.cashHistory),
+      screenTime: getOptionsScreenTimeError(next.screenTime),
+      fontSize: getOptionsFontSizeError(next.fontSize),
+      menuPosition: getOptionsMenuPositionError(next.menuPosition),
     };
   }
-  function handleCheck(field: string, value: boolean) {
-    setters[field](value as never);
-    if (submitted) setErrors(validateAll({ ...current, [field]: value }));
+
+  function handleCheck(field: CheckKey | "autoPrint" | "printQRcode", value: boolean) {
+    const next = { ...form, [field]: value };
+    setForm(next);
+    if (submitted) setErrors(validateAll(next));
   }
-  function handleChange(field: string, value: string) {
+
+  function handleChange(field: StringKey, value: string) {
     if (field === "backupHistory" || field === "cashHistory" || field === "screenTime")
       value = value.replace(/[^0-9]/g, "");
     if (field === "fontSize") value = value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
-    setters[field](value as never);
-    if (submitted) setErrors(validateAll({ ...current, [field]: value }));
+    const next = { ...form, [field]: value };
+    setForm(next);
+    if (submitted) setErrors(validateAll(next));
   }
-  function handleToggleNullable(field: "backupHistory" | "cashHistory" | "screenTime", on: boolean, def: string) {
+
+  function handleToggleNullable(field: NullableKey, on: boolean, def: string) {
     handleChange(field, on ? def : "");
   }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
-    if (!isDirty) {
+    if (!dirty) {
       onToast("No changes to update", "info");
       return;
     }
-    const form = e.currentTarget;
-    const nextErrors = validateAll(current);
+    const formEl = e.currentTarget;
+    const nextErrors = validateAll(form);
     setErrors(nextErrors);
     setSubmitted(true);
     if (Object.values(nextErrors).some(Boolean)) {
       setTimeout(() => {
-        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       }, 0);
       return;
     }
+    // Null handling: same rule as the other forms.
+    // Empty optional field = null. Required fields are sent trimmed.
     const payload = {
-      billHeader: billHeader.trim(),
-      specialMessage: specialMessage.trim(),
-      autoPrint,
-      printQRcode,
-      autoApplyGst,
-      autoApplyDiscount,
-      overridePrice,
-      stockAlerts,
-      showCurrencyNotes,
-      recordImei,
-      fontSize: fontSize.trim(),
-      menuPosition: Number(menuPosition),
-      backupHistory: backupHistory === "" ? null : Number(backupHistory),
-      cashHistory: cashHistory === "" ? null : Number(cashHistory),
-      screenTime: screenTime === "" ? null : Number(screenTime),
+      billHeader: form.billHeader.trim(),
+      specialMessage: form.specialMessage.trim(),
+      autoPrint: form.autoPrint,
+      printQRcode: form.printQRcode,
+      autoApplyGst: form.autoApplyGst,
+      autoApplyDiscount: form.autoApplyDiscount,
+      overridePrice: form.overridePrice,
+      stockAlerts: form.stockAlerts,
+      showCurrencyNotes: form.showCurrencyNotes,
+      recordImei: form.recordImei,
+      fontSize: form.fontSize.trim(),
+      menuPosition: Number(form.menuPosition),
+      backupHistory: form.backupHistory === "" ? null : Number(form.backupHistory),
+      cashHistory: form.cashHistory === "" ? null : Number(form.cashHistory),
+      screenTime: form.screenTime === "" ? null : Number(form.screenTime),
     };
     setSaving(true);
     try {
       const d = (await putJson("/options", payload)) as { options: Record<string, string | null> };
       onToast("Settings saved successfully", "success");
-      apply(fromApi(d.options ?? {}));
+      // Trust server response, not local values — same as the other forms.
+      const next = fromApi(d.options ?? {});
+      setForm(next);
+      setBase(next);
+      setErrors(emptyErrors);
+      setSubmitted(false);
       setTimeout(() => {
-        form.querySelector<HTMLElement>("#set-billHeader")?.focus();
+        formEl.querySelector<HTMLElement>("#set-billHeader")?.focus();
       }, 0);
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
@@ -233,38 +259,35 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
       setSaving(false);
     }
   }
-  const checkRow = (key: string, label: string) => (
+
+  const checkRow = (key: CheckKey | "autoPrint" | "printQRcode", label: string) => (
     <Field
       key={key}
       id={`set-${key}`}
       label={label}
-      value={(current as never)[key] ? "1" : "0"}
+      value={form[key] ? "1" : "0"}
       onChange={(v) => handleCheck(key, v === "1")}
       as="checkbox"
       submitted={submitted}
     />
   );
+
   // Old form: Backup / Cash = plain checkbox, Screen Saver = switch. Keep that distinction.
-  const nullableRow = (
-    key: "backupHistory" | "cashHistory" | "screenTime",
-    label: string,
-    unit: string,
-    def: string,
-  ) => (
+  const nullableRow = (key: NullableKey, label: string, unit: string, def: string) => (
     <div key={key}>
       <Field
         id={`set-${key}-enable`}
         label={label}
-        value={current[key] !== "" ? "1" : "0"}
+        value={form[key] !== "" ? "1" : "0"}
         onChange={(v) => handleToggleNullable(key, v === "1", def)}
         as={key === "screenTime" ? "switch" : "checkbox"}
         submitted={submitted}
       />
-      {current[key] !== "" && (
+      {form[key] !== "" && (
         <Field
           id={`set-${key}`}
           label={`${label} (${unit})`}
-          value={current[key]}
+          value={form[key]}
           onChange={(v) => handleChange(key, v)}
           error={shown(errors[key])}
           inputMode="numeric"
@@ -274,6 +297,7 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
       )}
     </div>
   );
+
   return (
     <div className="form-page">
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
@@ -283,7 +307,7 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
             <Field
               id="set-billHeader"
               label="Bill Header"
-              value={billHeader}
+              value={form.billHeader}
               onChange={(v) => handleChange("billHeader", v)}
               error={shown(errors.billHeader)}
               required
@@ -295,7 +319,7 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
               label="Special Message"
               as="textarea"
               rows={2}
-              value={specialMessage}
+              value={form.specialMessage}
               onChange={(v) => handleChange("specialMessage", v)}
               error={shown(errors.specialMessage)}
               required
@@ -316,7 +340,7 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
             <Field
               id="set-fontSize"
               label="Font Size"
-              value={fontSize}
+              value={form.fontSize}
               onChange={(v) => handleChange("fontSize", v)}
               as="range"
               min={0.7}
@@ -327,7 +351,7 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
             <Field
               id="set-menuPosition"
               label="Menu Position"
-              value={menuPosition}
+              value={form.menuPosition}
               onChange={(v) => handleChange("menuPosition", v)}
               as="radio"
               name="menuPosition"
@@ -338,8 +362,8 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
             {nullableRow("screenTime", "Screen Saver", "mins.", "30")}
           </fieldset>
         </div>
-        <div className="actions">
-          <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !isDirty}>
+        <div className="form-actions">
+          <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
             Save
           </button>
           <button
