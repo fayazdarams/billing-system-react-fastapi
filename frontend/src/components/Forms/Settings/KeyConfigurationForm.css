@@ -1,0 +1,100 @@
+/* KeyConfigurationForm.css — two-column table inside the shared form shape.
+   Left = Keys (fixed). Right = Functionality (draggable). Modern, no Bootstrap.
+   Old code coloured the drag source green and the drop target red with inline
+   styles — same idea here, as classes: green tint = what you're holding,
+   red/blue outline = where it will land. */
+
+.key-config-column {
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.key-config-hint {
+    margin: 0 12px 12px;
+    font-size: 12px;
+    color: var(--text-muted, #6c757d);
+}
+
+.key-config-table {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border, #ddd);
+}
+
+.key-config-header,
+.key-config-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    /* old col-4 / col-8 */
+    align-items: stretch;
+}
+
+.key-config-header {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted, #6c757d);
+    border-bottom: 1px solid var(--border, #ddd);
+}
+
+.key-config-header>div {
+    padding: 8px 12px;
+}
+
+.key-config-row {
+    border-bottom: 1px solid var(--border, #e9ecef);
+}
+
+.key-config-row:last-child {
+    border-bottom: 0;
+}
+
+.key-config-key {
+    display: flex;
+    align-items: center;
+    padding: 10px 12px;
+    border-right: 1px solid #a0b0ff;
+    /* old code's key/function divider */
+}
+
+.key-config-key kbd {
+    font-family: inherit;
+    font-size: 13px;
+    background: #f1f3f5;
+    border: 1px solid #dee2e6;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 2px 8px;
+}
+
+.key-config-functionality {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    cursor: grab;
+    user-select: none;
+}
+
+.key-config-functionality:active {
+    cursor: grabbing;
+}
+
+/* Drag source — old code: green. */
+.key-config-functionality.is-dragging {
+    color: #1a7f37;
+    background: #e6f4ea;
+}
+
+/* Drop target — old code: red. */
+.key-config-functionality.is-drop-target {
+    color: #cf222e;
+    outline: 1px solid #cf222e;
+    outline-offset: -1px;
+    background: #ffebe9;
+}
+
+.key-config-grip {
+    color: #adb5bd;
+    font-size: 14px;
+    letter-spacing: -2px;
+}

@@ -5,6 +5,7 @@ import "./SettingsTabs.css";
 import type { ToastVariant } from "../../../types";
 import ContactInfoForm from "./ContactInfoForm";
 import FeedbackForm from "./FeedbackForm";
+import KeyConfigurationForm from "./KeyConfigurationForm";
 
 type Props = {
   onCancel: () => void;
@@ -25,7 +26,7 @@ type TabKey = "options" | "change-password" | "key-configuration" | "backups" | 
 const TABS: { key: TabKey; label: string; mode: TabMode; formWidth: string }[] = [
   { key: "options", label: "Options", mode: "left", formWidth: "100%" },
   { key: "change-password", label: "Change Password", mode: "center", formWidth: "350px" },
-  { key: "key-configuration", label: "Key Configuration", mode: "center", formWidth: "380px" },
+  { key: "key-configuration", label: "Key Configuration", mode: "center", formWidth: "450px" },
   { key: "backups", label: "Backups", mode: "center", formWidth: "500px" },
   { key: "contact-info", label: "Contact-Info", mode: "center", formWidth: "380px" },
   { key: "feedback", label: "Feedback", mode: "center", formWidth: "450px" },
@@ -86,7 +87,7 @@ export default function SettingsTabs({ onCancel, onToast, onSessionExpired }: Pr
         <ChangePasswordForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
       </Panel>
       <Panel index={2} tab={TABS[2]} active={tab === "key-configuration"}>
-        <ComingSoon label="Key Configuration" />
+        <KeyConfigurationForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
       </Panel>
       <Panel index={3} tab={TABS[3]} active={tab === "backups"}>
         <ComingSoon label="Backups" />
