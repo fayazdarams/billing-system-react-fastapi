@@ -1,7 +1,7 @@
 import os
 import re
 import secrets
-from fastapi import APIRouter, HTTPException, Response, Cookie
+from fastapi import APIRouter, HTTPException, Response, Cookie,BackgroundTasks
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -134,7 +134,7 @@ def _get_valid_reset(conn, user_id: int, code: str):
 
 
 @router.post("/forgot-password")
-def forgot_password(data: ForgotPasswordIn):
+def forgot_password(data: ForgotPasswordIn, background_tasks: BackgroundTasks):
     # Generate random 6-digit OTP — backend only, never in frontend
     otp = f"{secrets.randbelow(900000) + 100000:06d}"  # 100000 - 999999
 
@@ -173,11 +173,7 @@ def forgot_password(data: ForgotPasswordIn):
     except SQLAlchemyError as e:
         handle_db_error(e)
 
-    # Send OTP via email (Resend). If no API key / no email / send fails,
-    # fall back to terminal print so local testing still works.
-    sent = send_otp_email(user_email, data.username, otp)
-    if not sent:
-        print(f"FORGOT-PASSWORD OTP for {data.username}: {otp} (valid 10 min)")
+    background_tasks.add_task(send_otp_email, user_email, data.username, otp)
 
     return {"message": "OTP sent to your registered email"}
 

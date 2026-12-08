@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import test_connection
 from app.routers.auth import router as auth_router
+from app.routers.feedback import router as feedback_router
 from app.erp.routers.accounts import router as accounts_router
 from app.erp.routers.sync import router as sync_router
 from app.erp.routers.settings.options import router as options_router
@@ -18,6 +19,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(feedback_router)
 app.include_router(accounts_router)
 app.include_router(sync_router)
 app.include_router(options_router)

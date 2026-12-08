@@ -225,3 +225,14 @@ export function getOptionsMenuPositionError(value: string): string {
   if (v !== "0" && v !== "1") return "Menu Position must be Left or Right";
   return "";
 }
+
+export function getFeedbackCategoryError(category: string): string {
+  if (!["bug", "suggestion", "question"].includes(category)) return "Please select Bug, Suggestion or Question";
+  return "";
+}
+
+export function getFeedbackMessageError(message: string): string {
+  if (!message.trim()) return "Please enter your feedback";
+  if (message.trim().length > 2000) return "Feedback must be at most 2000 characters";
+  return "";
+}

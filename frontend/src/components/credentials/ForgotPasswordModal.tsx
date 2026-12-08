@@ -58,6 +58,7 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
   const [loading, setLoading] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const shown = (stepNo: 1 | 2 | 3, msg: string) => (attempted[stepNo] ? msg : "");
 
   if (!open) return null;
 
@@ -172,8 +173,6 @@ export default function ForgotPasswordModal({ open, onClose, onToast, initialUse
       setLoading(false);
     }
   }
-
-  const shown = (stepNo: 1 | 2 | 3, msg: string) => (attempted[stepNo] ? msg : "");
 
   return (
     <div className="modal-backdrop" role="presentation">

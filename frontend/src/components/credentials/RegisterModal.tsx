@@ -179,8 +179,9 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
           New User Registration Form
         </h2>
         <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
-          <div className="register-grid">
-            <div className="register-column">
+          <div className="form-grid form-grid--2 form-grid--centered">
+            <fieldset className="form-column">
+              <legend className="form-legend">Credentials</legend>
               <Field
                 id="register-username"
                 label="UserName"
@@ -220,8 +221,9 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
                 onToggleEye={() => setShowConfirmPassword((c) => !c)}
                 maxLength={8}
               />
-            </div>
-            <div className="register-column">
+            </fieldset>
+            <fieldset className="form-column">
+              <legend className="form-legend">Contact Details</legend>
               <Field
                 id="register-store"
                 label="StoreName"
@@ -262,7 +264,7 @@ export default function RegisterModal({ open, onClose, onToast }: RegisterModalP
                 error={shown(errors.email)}
                 autoComplete="email"
               />
-            </div>
+            </fieldset>
           </div>
           <div className="form-actions">
             <button type="submit" className="primary-button" disabled={loading || !dirty}>

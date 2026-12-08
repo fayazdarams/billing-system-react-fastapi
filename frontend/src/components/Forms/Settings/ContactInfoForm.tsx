@@ -215,19 +215,18 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
               autoComplete="email"
             />
           </fieldset>
-          {/* Buttons OUTSIDE the fieldset, INSIDE the grid — centered wrt the form. */}
-          <div className="form-actions">
-            <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
-              Save
-            </button>
-            <button
-              type="button"
-              className={`secondary-button ${saving ? "is-saving" : ""}`}
-              onClick={handleCancelClick}
-              disabled={saving}>
-              Cancel
-            </button>
-          </div>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
+            Save
+          </button>
+          <button
+            type="button"
+            className={`secondary-button ${saving ? "is-saving" : ""}`}
+            onClick={handleCancelClick}
+            disabled={saving}>
+            Cancel
+          </button>
         </div>
       </form>
       {showConfirm && (

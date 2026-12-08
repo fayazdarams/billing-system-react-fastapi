@@ -172,18 +172,18 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
               autoComplete="new-password"
             />
           </fieldset>
-          <div className="form-actions">
-            <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
-              Change Password
-            </button>
-            <button
-              type="button"
-              className={`secondary-button ${saving ? "is-saving" : ""}`}
-              onClick={handleCancel}
-              disabled={saving}>
-              Cancel
-            </button>
-          </div>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
+            Change Password
+          </button>
+          <button
+            type="button"
+            className={`secondary-button ${saving ? "is-saving" : ""}`}
+            onClick={handleCancel}
+            disabled={saving}>
+            Cancel
+          </button>
         </div>
       </form>
     </div>

@@ -4,6 +4,7 @@ import ChangePasswordForm from "./ChangePasswordForm";
 import "./SettingsTabs.css";
 import type { ToastVariant } from "../../../types";
 import ContactInfoForm from "./ContactInfoForm";
+import FeedbackForm from "./feedbackForm.tsx";
 
 type Props = {
   onCancel: () => void;
@@ -27,7 +28,7 @@ const TABS: { key: TabKey; label: string; mode: TabMode; formWidth: string }[] =
   { key: "key-configuration", label: "Key Configuration", mode: "center", formWidth: "380px" },
   { key: "backups", label: "Backups", mode: "center", formWidth: "500px" },
   { key: "contact-info", label: "Contact-Info", mode: "center", formWidth: "380px" },
-  { key: "feedback", label: "Feedback", mode: "center", formWidth: "600px" },
+  { key: "feedback", label: "Feedback", mode: "center", formWidth: "450px" },
 ];
 
 function ComingSoon({ label }: { label: string }) {
@@ -94,7 +95,7 @@ export default function SettingsTabs({ onCancel, onToast, onSessionExpired }: Pr
         <ContactInfoForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
       </Panel>
       <Panel index={5} tab={TABS[5]} active={tab === "feedback"}>
-        <ComingSoon label="Feedback" />
+        <FeedbackForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
       </Panel>
     </div>
   );

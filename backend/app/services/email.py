@@ -35,4 +35,5 @@ def send_otp_email(to_email: str, username: str, otp: str) -> bool:
         return True
     except Exception as e:
         logger.error(f"OTP email failed for {username}: {e}", exc_info=True)
+        print(f"FORGOT-PASSWORD OTP for {username}: {otp} (valid 10 min)")
         return False
