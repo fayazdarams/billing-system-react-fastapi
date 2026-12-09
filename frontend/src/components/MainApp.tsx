@@ -217,7 +217,16 @@ export default function MainApp({
     // Badge width: longest key text in the badge's own font (0.72em),
     // + 10px padding (5+5) + 2px border + 10px gap before the badge.
     // Fallback "Alt + A" covers the first paint, before keyRows have loaded.
-    const badgeTexts = keyRows.length ? keyRows.map((r) => r.key) : ["Alt + A"];
+    // LEAF-ONLY RULE: only rows whose menu id is a leaf ever render a badge.
+    const badgeTexts = keyRows.length
+      ? keyRows
+          .filter((r) => {
+            const id = FUNCTIONALITY_TO_MENU_ID[r.functionality];
+            const leaf = id ? findPath(MENUS, id)?.at(-1) : undefined;
+            return !!leaf && !leaf.children?.length;
+          })
+          .map((r) => r.key)
+      : ["Alt + A"];
     probe.style.font = "500 10.6px Poppins, system-ui, sans-serif";
     let longestBadge = 0;
     for (const b of badgeTexts) {
@@ -330,6 +339,9 @@ export default function MainApp({
       if (!row) return;
       const menuId = FUNCTIONALITY_TO_MENU_ID[row.functionality];
       if (!menuId) return;
+      // LEAF-ONLY RULE, same as the badge: a parent (submenu) has no shortcut.
+      const target = findPath(MENUS, menuId)?.at(-1);
+      if (!target || target.children?.length) return;
       e.preventDefault();
       navigateToMenuId(menuId);
     }
@@ -349,7 +361,11 @@ export default function MainApp({
     return items.map((m) => {
       const hasChildren = !!m.children?.length;
       const isOpen = !!open[m.id];
-      const badge = keyFor(m.label);
+      // LEAF-ONLY RULE: only a node with no submenu shows a shortcut badge.
+      // Top-level Account is a leaf -> shows Alt + A. Reports > Account has a
+      // submenu, so it is NOT a leaf -> no badge, even though its label is
+      // also "Account" and would otherwise match the same key row.
+      const badge = hasChildren ? null : keyFor(m.label);
       return (
         <li key={m.id} className={isOpen ? "menu-li open" : "menu-li"}>
           <button

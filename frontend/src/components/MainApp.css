@@ -214,7 +214,7 @@
     position: relative;
     display: flex;
     gap: 10px;
-    align-items: center;
+    align-items: baseline;
     /* BADGE: only width behaviour. flex:1 lets the box stretch so
        margin-left:auto on the badge pushes it to the right, next to
        the arrow. Grow/shrink act on WIDTH only — they cannot change
