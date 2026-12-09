@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { ToastVariant } from "../types";
+import { getJson } from "../lib/api";
 import {
   faHome,
   faUsers,
@@ -38,6 +39,7 @@ import SettingsTabs from "./Forms/Settings/SettingsTabs";
 import "./MainApp.css";
 
 type MenuItem = { id: string; label: string; icon: IconDefinition; children?: MenuItem[] };
+type KeyRow = { key: string; functionality: string };
 
 const MENU_MIN_WIDTH = 56;
 const LABEL_HIDE_WIDTH = 56; // labels hide only at fully collapsed (56px)
@@ -117,6 +119,22 @@ const MENUS: MenuItem[] = [
   { id: "settings", label: "Settings", icon: faCog },
 ];
 
+// Functionality (from Key Configuration) -> menu id (from MENUS).
+// This is the ONLY place the two vocabularies meet.
+const FUNCTIONALITY_TO_MENU_ID: Record<string, string> = {
+  Dashboard: "dashboard",
+  Account: "account",
+  Item: "item",
+  Sales: "sales",
+  Purchase: "purchase",
+  Receipt: "receipt",
+  Payment: "payment",
+  Settings: "settings",
+  Transactions: "transactions",
+  "Account Ledger": "accountLedger",
+  "Item Ledger": "itemLedger",
+};
+
 function findPath(items: MenuItem[], id: string, trail: MenuItem[] = []): MenuItem[] | null {
   for (const m of items) {
     const next = [...trail, m];
@@ -161,7 +179,23 @@ export default function MainApp({
   const [menuWidth, setMenuWidth] = useState(180);
   const [menuMaxWidth, setMenuMaxWidth] = useState(MENU_FALLBACK_MAX_WIDTH);
 
-  // Max drag = longest menu label + icon + gap + padding + arrow + 2px
+  // Key Configuration — the single source of truth for menu badges + hotkeys.
+  // Loaded once here. Settings save pushes new rows up via onKeyConfigurationSaved
+  // (see renderContent) — no refetch, no refresh.
+  const [keyRows, setKeyRows] = useState<KeyRow[]>([]);
+  useEffect(() => {
+    getJson("/key_configuration")
+      .then((d) => setKeyRows((d as { rows: KeyRow[] }).rows ?? []))
+      .catch(() => setKeyRows([])); // menu still works, just without badges
+  }, []);
+
+  // Functionality label -> "Alt + A", for the badge. Null = no shortcut for this item.
+  const keyFor = useCallback((label: string) => keyRows.find((r) => r.functionality === label)?.key ?? null, [keyRows]);
+
+  // Max drag = longest menu label + icon + gap + padding + arrow + badge + 2px.
+  // The badge MUST be in this math: it was measured without it, so the badge
+  // stole ~70px from the label and "Account" came out as "Accou...".
+  // Re-runs when keyRows load, because the real badge texts only exist then.
   useEffect(() => {
     const labels: string[] = [];
     const collect = (items: MenuItem[]) => {
@@ -180,12 +214,23 @@ export default function MainApp({
       probe.textContent = l;
       longest = Math.max(longest, probe.offsetWidth);
     }
+    // Badge width: longest key text in the badge's own font (0.72em),
+    // + 10px padding (5+5) + 2px border + 10px gap before the badge.
+    // Fallback "Alt + A" covers the first paint, before keyRows have loaded.
+    const badgeTexts = keyRows.length ? keyRows.map((r) => r.key) : ["Alt + A"];
+    probe.style.font = "500 10.6px Poppins, system-ui, sans-serif";
+    let longestBadge = 0;
+    for (const b of badgeTexts) {
+      probe.textContent = b;
+      longestBadge = Math.max(longestBadge, probe.offsetWidth);
+    }
     probe.remove();
     // 18 icon + 10 gap + 20 button padding (10+10) + 12 arrow + 16 menu padding (8+8)
-    const max = Math.ceil(longest + 18 + 10 + 20 + 12 + 16);
+    // + badge (text + padding + border + gap)
+    const max = Math.ceil(longest + 18 + 10 + 20 + 12 + 16 + longestBadge + 10 + 2 + 10);
     setMenuMaxWidth(max);
     setMenuWidth(max); // load width = same as max drag width, not hardcoded 180
-  }, []);
+  }, [keyRows]);
   const [dragWidth, setDragWidth] = useState(180);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -251,6 +296,48 @@ export default function MainApp({
     setQuery("");
   }
 
+  // Same navigation as select(), but for hotkeys — it also opens ancestors,
+  // so Alt + L lands on a nested item instead of a closed submenu.
+  // Parent items (e.g. Transactions) just toggle open, never navigate away.
+  function navigateToMenuId(id: string) {
+    const path = findPath(MENUS, id);
+    if (!path) return;
+    const leaf = path[path.length - 1];
+    if (leaf.children?.length) {
+      setOpen((p) => ({ ...p, [id]: !p[id] }));
+      return;
+    }
+    const ancestors: Record<string, boolean> = {};
+    path.slice(0, -1).forEach((m) => (ancestors[m.id] = true));
+    setOpen(ancestors);
+    setActive(id);
+    setContentTitle(leaf.label);
+    setMenuOpen(false);
+    setQuery("");
+  }
+
+  // Hotkeys: one listener, always reads the latest keyRows.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      // Never steal keys while the user is typing in a field.
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))
+        return;
+      const letter = e.key.length === 1 ? e.key.toUpperCase() : "";
+      if (!letter) return;
+      const row = keyRows.find((r) => r.key.split("+").at(-1)?.trim().toUpperCase() === letter);
+      if (!row) return;
+      const menuId = FUNCTIONALITY_TO_MENU_ID[row.functionality];
+      if (!menuId) return;
+      e.preventDefault();
+      navigateToMenuId(menuId);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyRows]);
+
   // Dashboard tiles call onOpen(id) directly — they must go through same title logic.
   // Otherwise clicking a Dashboard tile would change content but leave old header title.
   function openFromDashboard(id: string) {
@@ -262,6 +349,7 @@ export default function MainApp({
     return items.map((m) => {
       const hasChildren = !!m.children?.length;
       const isOpen = !!open[m.id];
+      const badge = keyFor(m.label);
       return (
         <li key={m.id} className={isOpen ? "menu-li open" : "menu-li"}>
           <button
@@ -271,7 +359,11 @@ export default function MainApp({
             <span className="menu-item-left">
               <FontAwesomeIcon icon={m.icon} className="menu-icon" fixedWidth />{" "}
               <span className="menu-label">{m.label}</span>
-              <span className="tooltip">{m.label}</span>
+              {badge && <kbd className="menu-key-badge menu-label">{badge}</kbd>}
+              <span className="tooltip">
+                {m.label}
+                {badge ? ` — ${badge}` : ""}
+              </span>
             </span>
             {hasChildren && <span className="arrow menu-label">{isOpen ? "▾" : "▸"}</span>}
           </button>
@@ -295,6 +387,7 @@ export default function MainApp({
           <SettingsTabs
             onToast={onToast}
             onSessionExpired={onSessionExpired}
+            onKeyConfigurationSaved={setKeyRows}
             onCancel={() => {
               setActive("dashboard");
               setContentTitle("Dashboard");

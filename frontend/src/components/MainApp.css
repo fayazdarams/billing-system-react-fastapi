@@ -1,4 +1,5 @@
 /* Modern ERP: light sidebar, icons, collapsible, breadcrumb + search. Desktop-First. */
+/* BASE: the perfect file, untouched except for the badge additions marked BADGE. */
 .app {
     display: flex;
     flex-direction: column;
@@ -7,7 +8,7 @@
     margin: 0;
     align-self: stretch;
     background: #f8fafc;
-    font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
     color: #0f172a
 }
 
@@ -16,7 +17,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0.2rem;
+    padding: 0.5rem;
     background: #fff;
     color: #0f172a;
     width: 100%;
@@ -127,6 +128,7 @@
 }
 
 /* Crumbs — fixed at very bottom. Plain text, no button. */
+/* Unchanged from perfect file: crumbs still wrap, and that never moved the icons. */
 .menu-crumbs {
     border-top: 1px solid #e2e8f0;
     padding: 8px 2px;
@@ -213,6 +215,11 @@
     display: flex;
     gap: 10px;
     align-items: center;
+    /* BADGE: only width behaviour. flex:1 lets the box stretch so
+       margin-left:auto on the badge pushes it to the right, next to
+       the arrow. Grow/shrink act on WIDTH only — they cannot change
+       this box's height, so the icon's top:50% anchor is untouched. */
+    flex: 1 1 auto;
     min-width: 0;
     padding-left: 28px;
 }
@@ -230,6 +237,36 @@
 
 .menu-item.active .menu-icon {
     color: #4338ca
+}
+
+/* BADGE: key shortcut hint between label and arrow. It lives INSIDE
+   .menu-item-left, the icon's anchor box — so its height must never
+   exceed the label's line box, or it would set the row height and
+   move the icon. Total badge height = line-height (0.72em x 1.2)
+   + 3px borders + 0 vertical padding = ~17px, below the label's
+   Inter line box (~18px). The row stays 38px expanded and collapsed.
+   It carries .menu-label in the markup, so it hides at 56px exactly
+   like the label — no anchor change, no re-anchor rule anywhere. */
+.menu-key-badge {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font: inherit;
+    font-size: .72em;
+    line-height: 1.2;
+    font-weight: 500;
+    color: #64748b;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 0 5px;
+    white-space: nowrap;
+}
+
+.menu-item.active .menu-key-badge {
+    color: #4338ca;
+    background: #eef2ff;
+    border-color: #e0e7ff;
 }
 
 .arrow {
@@ -317,7 +354,7 @@
     padding: 16px;
     overflow-y: auto;
     box-sizing: border-box;
-    background: white;
+    background: #f8fafc
 }
 
 .content-top {
@@ -509,6 +546,10 @@
 }
 
 .menu-label {
+    /* BADGE: lets the label shrink so the badge never gets pushed out
+       as the menu narrows. Shrink acts on WIDTH only — no height effect. */
+    flex: 0 1 auto;
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis

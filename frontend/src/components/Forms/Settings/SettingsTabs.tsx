@@ -11,6 +11,9 @@ type Props = {
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
+  // Pushed up from KeyConfigurationForm after save, then up to MainApp,
+  // so menu badges + hotkeys update immediately — no refetch, no refresh.
+  onKeyConfigurationSaved?: (rows: { key: string; functionality: string }[]) => void;
 };
 
 // One Settings menu item, tabs inside it. No separate menu item per mini-module.
@@ -63,7 +66,7 @@ function Panel({
   );
 }
 
-export default function SettingsTabs({ onCancel, onToast, onSessionExpired }: Props) {
+export default function SettingsTabs({ onCancel, onToast, onSessionExpired, onKeyConfigurationSaved }: Props) {
   const [tab, setTab] = useState<TabKey>("options");
   return (
     <div className="settings-tabs-page">
@@ -87,7 +90,12 @@ export default function SettingsTabs({ onCancel, onToast, onSessionExpired }: Pr
         <ChangePasswordForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
       </Panel>
       <Panel index={2} tab={TABS[2]} active={tab === "key-configuration"}>
-        <KeyConfigurationForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
+        <KeyConfigurationForm
+          onToast={onToast}
+          onSessionExpired={onSessionExpired}
+          onCancel={onCancel}
+          onSaved={onKeyConfigurationSaved}
+        />
       </Panel>
       <Panel index={3} tab={TABS[3]} active={tab === "backups"}>
         <ComingSoon label="Backups" />

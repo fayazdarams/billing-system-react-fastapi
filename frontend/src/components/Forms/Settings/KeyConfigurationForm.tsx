@@ -8,22 +8,29 @@ import "./KeyConfigurationForm.css";
 import type { ToastVariant } from "../../../types";
 
 // Key Configuration — keyboard shortcuts, USER-specific (not store-specific).
-// Plain two-column list, like the old Bootstrap version:
-//   left column = Keys (fixed), right column = Functionality (draggable).
-// Drag a functionality onto another and the two SWAP. Keys never move.
-// No pills, no shadows — just a bordered box, one divider,
-// and alternate row colours. Save/Cancel: same as the other Settings forms.
+// Two-column table, same shape as the other Settings forms:
+//   form-page > form > form-grid > fieldset (the table) + form-actions (Save/Cancel).
+// Left column = Keys. FIXED: never draggable, never reordered, never edited.
+// Right column = Functionality. DRAGGABLE: drag one functionality, drop it over
+// another, and the two SWAP. Keys stay where they were; only functionalities trade.
+// React way (old code swapped DOM nodes with insertBefore — we never touch the
+// DOM): the drag swaps two `functionality` values in state; React re-renders.
+// Save/Cancel: same as Contact-Info. Cancel with changes -> ConfirmDialog,
+// YES saves, NO resets. Width: 600px, set by the tab in SettingsTabs.tsx.
 type Props = {
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
+  // MainApp passes setKeyRows here. Called after a successful save so the
+  // menu badges + hotkeys update immediately — no refetch, no refresh.
+  onSaved?: (rows: KeyRow[]) => void;
 };
 interface KeyRow {
   key: string;
   functionality: string;
 }
 
-export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpired }: Props) {
+export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpired, onSaved }: Props) {
   const [rows, setRows] = useState<KeyRow[]>([]);
   const [base, setBase] = useState<KeyRow[]>([]);
   const [saving, setSaving] = useState(false);
@@ -110,6 +117,7 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
       const d = (await putJson("/key_configuration", { rows })) as { rows: KeyRow[] };
       onToast("Key configuration saved successfully", "success");
       apply(d.rows ?? rows);
+      onSaved?.(d.rows ?? rows);
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
       if (getApiErrorStatus(err) === 401) onSessionExpired();
@@ -121,56 +129,46 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
   return (
     <div className="form-page">
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
-        <div className="form-grid key-config-grid">
+        <div className="form-grid">
           <fieldset className="form-column key-config-column">
             <legend className="form-legend">Key Configuration</legend>
+            <p className="key-config-hint">Drag a functionality onto another to swap them. Keys stay fixed.</p>
             <div className="key-config-table" role="grid" aria-label="Key Configuration">
               <div className="key-config-header" role="row">
                 <div role="columnheader">Keys</div>
                 <div role="columnheader">Functionality</div>
               </div>
-              {rows.map((row, i) => {
-                const isChanged = row.functionality !== base[i]?.functionality;
-                // "Alt+A" -> [Alt] + [A]. Split on "+" so any combo
-                // ("Ctrl+Shift+S", "F2") renders the same way.
-                const parts = row.key.split("+").map((s) => s.trim());
-                return (
-                  <div key={row.key} className={"key-config-row" + (isChanged ? " is-changed" : "")} role="row">
-                    {/* Keys: fixed — real keycaps, never draggable. */}
-                    <div className="key-config-key" role="gridcell">
-                      {parts.map((part, j) => (
-                        <span key={j} style={{ display: "contents" }}>
-                          {j > 0 && (
-                            <span className="key-config-key-plus" aria-hidden="true">
-                              +
-                            </span>
-                          )}
-                          <kbd>{part}</kbd>
-                        </span>
-                      ))}
-                    </div>
-                    {/* Functionality: draggable — this is what swaps. */}
-                    <div
-                      role="gridcell"
-                      className={
-                        "key-config-functionality" +
-                        (dragIndex === i ? " is-dragging" : "") +
-                        (overIndex === i ? " is-drop-target" : "")
-                      }
-                      draggable
-                      onDragStart={() => handleDragStart(i)}
-                      onDragOver={(e) => handleDragOver(e, i)}
-                      onDragLeave={handleDragLeave}
-                      onDrop={() => handleDrop(i)}
-                      onDragEnd={handleDragEnd}
-                      title={`Drag ${row.functionality} onto another functionality to swap`}>
-                      {row.functionality}
-                    </div>
+              {rows.map((row, i) => (
+                <div key={row.key} className="key-config-row" role="row">
+                  {/* Keys: fixed — not draggable, never move. */}
+                  <div className="key-config-key" role="gridcell">
+                    <kbd>{row.key}</kbd>
                   </div>
-                );
-              })}
+                  {/* Functionality: draggable — this is what swaps. */}
+                  <div
+                    role="gridcell"
+                    className={
+                      "key-config-functionality" +
+                      (dragIndex === i ? " is-dragging" : "") +
+                      (overIndex === i ? " is-drop-target" : "")
+                    }
+                    draggable
+                    onDragStart={() => handleDragStart(i)}
+                    onDragOver={(e) => handleDragOver(e, i)}
+                    onDragLeave={handleDragLeave}
+                    onDrop={() => handleDrop(i)}
+                    onDragEnd={handleDragEnd}
+                    title={`Drag ${row.functionality} onto another functionality to swap`}>
+                    <span className="key-config-grip" aria-hidden="true">
+                      ⠿
+                    </span>
+                    {row.functionality}
+                  </div>
+                </div>
+              ))}
             </div>
           </fieldset>
+          {/* Buttons OUTSIDE the fieldset, INSIDE the grid — centered wrt the form. */}
           <div className="form-actions">
             <button
               type="submit"
