@@ -227,7 +227,7 @@ export default function MainApp({
     probe.remove();
     // 18 icon + 10 gap + 20 button padding (10+10) + 12 arrow + 16 menu padding (8+8)
     // + badge (text + padding + border + gap)
-    const max = Math.ceil(longest + 18 + 10 + 20 + 12 + 16 + longestBadge + 10 + 2 + 10);
+    const max = Math.ceil(longest + 18 + 10 + 20 + 12 + 16 + 10);
     setMenuMaxWidth(max);
     setMenuWidth(max); // load width = same as max drag width, not hardcoded 180
   }, [keyRows]);
