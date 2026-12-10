@@ -146,7 +146,7 @@ export default function App() {
               onClick={() => window.location.reload()}
               style={{
                 padding: "16px 48px",
-                fontSize: "18px",
+                fontSize: "1rem",
                 fontWeight: 600,
                 borderRadius: "10px",
                 cursor: "pointer",

@@ -24,7 +24,7 @@
 
 /* Header: one flat colour, different from the rows. */
 .key-config-header {
-    font-size: 12px;
+    font-size: 1rem;
     font-weight: 600;
     text-transform: uppercase;
     color: var(--text-muted, #6c757d);
@@ -88,7 +88,7 @@
    white face, one thin border. */
 .key-config-key kbd {
     font-family: inherit;
-    font-size: 12.5px;
+    font-size: 1rem;
     font-weight: 600;
     color: #343a40;
     background: #fff;
@@ -100,7 +100,7 @@
 
 .key-config-key-plus {
     color: #adb5bd;
-    font-size: 12px;
+    font-size: 1rem;
 }
 
 /* Functionality: plain text, no pill, no margin, no background. */
