@@ -406,7 +406,7 @@ export default function MainApp({
           <div className="menu-spacer" />
 
           {/* Crumbs — fixed at very bottom. Plain text, no button. */}
-          <nav className="crumbs menu-crumbs" aria-label="Breadcrumb">
+          <nav className="menu-crumbs" aria-label="Breadcrumb">
             {crumbs.map((c, i) => (
               <span key={c.id}>
                 {i > 0 && <span className="crumb-sep"> / </span>}
