@@ -128,27 +128,26 @@ def get_key_configuration(db=Depends(get_tenant_db)):
 
 @router.put("")
 def update_key_configuration(data: KeyConfigurationIn, db=Depends(get_tenant_db)):
-    eng, user_id, _storenumber = db  # same 3-tuple as GET — NOT `_, user_id = db`
+    eng, user_id, _storenumber = db
     try:
-        with eng.begin() as conn:  # tenant engine, NOT billing_engine
-            # Replace the user's whole set in one transaction: DELETE + INSERT.
-            # Upsert-per-row would leave stale rows behind if the user ever
-            # removed a shortcut; replace keeps the saved set exactly the form's set.
-            # No auth-table check here: the tenant DB has no auth table.
+        with eng.begin() as conn:
+            if not data.rows:
+                return {"rows": []}
+
+            # Bulk: one execute, one round trip, all rows.
+            params = [
+                {"id": user_id, "key": r.key, "fn": r.functionality}
+                for r in data.rows
+            ]
             conn.execute(
-                text("DELETE FROM key_configuration WHERE user_id = :id"),
-                {"id": user_id},
+                text(
+                    "INSERT INTO key_configuration (user_id, key, functionality) "
+                    "VALUES (:id, :key, :fn) "
+                    "ON CONFLICT (user_id, key) DO UPDATE SET "
+                    "functionality = EXCLUDED.functionality"
+                ),
+                params,
             )
-            for r in data.rows:
-                code = _keycode(r.key)
-                conn.execute(
-                    text(
-                        "INSERT INTO key_configuration "
-                        "(user_id, key, keycode, functionality, functionalitycode) "
-                        "VALUES (:id, :key, :code, :fn, :code)"
-                    ),
-                    {"id": user_id, "key": r.key, "code": code, "fn": r.functionality},
-                )
             return {"rows": [{"key": r.key, "functionality": r.functionality} for r in data.rows]}
     except SQLAlchemyError as e:
         handle_db_error(e)

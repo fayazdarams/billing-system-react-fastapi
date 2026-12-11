@@ -166,7 +166,7 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
         <div className="form-grid">
           <fieldset className="form-column">
-            <legend className="form-legend">Contact-Info</legend>
+            <legend className="form-legend"></legend>
             <Field
               id="ci-storename"
               label="Store Name"

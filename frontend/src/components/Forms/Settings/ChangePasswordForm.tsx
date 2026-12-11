@@ -127,7 +127,7 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
         <div className="form-grid">
           <fieldset className="form-column">
-            <legend className="form-legend">Change Password</legend>
+            <legend className="form-legend"></legend>
             <Field
               id="cp-oldPassword"
               label="Old Password"

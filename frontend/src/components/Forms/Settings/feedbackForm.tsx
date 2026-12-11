@@ -118,7 +118,7 @@ export default function FeedbackForm({ onCancel, onToast, onSessionExpired }: Pr
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
         <div className="form-grid">
           <fieldset className="form-column">
-            <legend className="form-legend">Feedback</legend>
+            <legend className="form-legend"></legend>
             <Field
               id="fb-category"
               label="Type"

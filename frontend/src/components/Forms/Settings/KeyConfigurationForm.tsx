@@ -6,6 +6,7 @@ import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../.
 import "../../shared/FormLayout.css";
 import "./KeyConfigurationForm.css";
 import type { ToastVariant } from "../../../types";
+import { setKeyCache } from "../../../lib/keyCache";
 
 // Key Configuration — keyboard shortcuts, USER-specific (not store-specific).
 // Two-column table, same shape as the other Settings forms:
@@ -113,10 +114,12 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
       return;
     }
     setSaving(true);
+
     try {
       const d = (await putJson("/key_configuration", { rows })) as { rows: KeyRow[] };
       onToast("Key configuration saved successfully", "success");
       apply(d.rows ?? rows);
+      setKeyCache(d.rows ?? rows); // ← add this
       onSaved?.(d.rows ?? rows);
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
@@ -131,8 +134,6 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
         <div className="form-grid">
           <fieldset className="form-column key-config-column">
-            <legend className="form-legend">Key Configuration</legend>
-            <p className="key-config-hint">Drag a functionality onto another to swap them. Keys stay fixed.</p>
             <div className="key-config-table" role="grid" aria-label="Key Configuration">
               <div className="key-config-header" role="row">
                 <div role="columnheader">Keys</div>
