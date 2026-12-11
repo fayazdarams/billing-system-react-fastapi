@@ -31,6 +31,11 @@ export function getLastMutationId() {
   return lastMutationId;
 }
 
+export function clearAccountsCache(): void {
+  cache = [];
+  lastMutationId = 0; // ← back to the same value it had on first load
+}
+
 export function upsertAccountInCache(row: AccountRow) {
   const i = cache.findIndex((a) => a.id === row.id);
   if (i >= 0) {

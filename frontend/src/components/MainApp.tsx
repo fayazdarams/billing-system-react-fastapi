@@ -1,7 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { ToastVariant } from "../types";
-import { getJson } from "../lib/api";
 import {
   faHome,
   faUsers,
@@ -36,6 +35,7 @@ import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import Dashboard from "./Queries/Dashboard";
 import AccountTable from "./Queries/AccountsTable";
 import SettingsTabs from "./Forms/Settings/SettingsTabs";
+import { getKeyCache } from "../lib/keyCache";
 import "./MainApp.css";
 
 type MenuItem = { id: string; label: string; icon: IconDefinition; children?: MenuItem[] };
@@ -43,7 +43,6 @@ type KeyRow = { key: string; functionality: string };
 
 const MENU_MIN_WIDTH = 56;
 const LABEL_HIDE_WIDTH = 56; // labels hide only at fully collapsed (56px)
-const MENU_FALLBACK_MAX_WIDTH = 320; // used only before measuring, or if measuring fails
 const MENUS: MenuItem[] = [
   { id: "dashboard", label: "Dashboard", icon: faHome },
   { id: "account", label: "Account", icon: faUsers },
@@ -176,98 +175,47 @@ export default function MainApp({
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [menuWidth, setMenuWidth] = useState(180);
-  const [menuMaxWidth, setMenuMaxWidth] = useState(MENU_FALLBACK_MAX_WIDTH);
+  // null = no inline width yet, CSS width: max-content sizes the menu.
+  // Set only after the user drags, so the drag width wins over max-content.
+  const [menuWidth, setMenuWidth] = useState<number | null>(null);
 
   // Key Configuration — the single source of truth for menu badges + hotkeys.
   // Loaded once here. Settings save pushes new rows up via onKeyConfigurationSaved
   // (see renderContent) — no refetch, no refresh.
-  const [keyRows, setKeyRows] = useState<KeyRow[]>([]);
-  useEffect(() => {
-    getJson("/key_configuration")
-      .then((d) => setKeyRows((d as { rows: KeyRow[] }).rows ?? []))
-      .catch(() => setKeyRows([])); // menu still works, just without badges
-  }, []);
+  const [keyRows, setKeyRows] = useState<KeyRow[]>(
+    () => getKeyCache() ?? [], // ← cache is already full on first paint
+  );
 
   // Functionality label -> "Alt + A", for the badge. Null = no shortcut for this item.
   const keyFor = useCallback((label: string) => keyRows.find((r) => r.functionality === label)?.key ?? null, [keyRows]);
 
-  // Max drag = longest menu label + icon + gap + padding + arrow + badge + 2px.
-  // The badge MUST be in this math: it was measured without it, so the badge
-  // stole ~70px from the label and "Account" came out as "Accou...".
-  // Re-runs when keyRows load, because the real badge texts only exist then.
-  useEffect(() => {
-    const labels: string[] = [];
-    const collect = (items: MenuItem[]) => {
-      for (const m of items) {
-        labels.push(m.label);
-        if (m.children) collect(m.children);
-      }
-    };
-    collect(MENUS);
-    const probe = document.createElement("span");
-    probe.style.cssText =
-      "position:absolute;visibility:hidden;white-space:nowrap;font:500 14.72px Inter, system-ui, sans-serif;letter-spacing:-0.01em";
-    document.body.appendChild(probe);
-    let longest = 0;
-    for (const l of labels) {
-      probe.textContent = l;
-      longest = Math.max(longest, probe.offsetWidth);
-    }
-    // Badge width: longest key text in the badge's own font (0.72em),
-    // + 10px padding (5+5) + 2px border + 10px gap before the badge.
-    // Fallback "Alt + A" covers the first paint, before keyRows have loaded.
-    // LEAF-ONLY RULE: only rows whose menu id is a leaf ever render a badge.
-    const badgeTexts = keyRows.length
-      ? keyRows
-          .filter((r) => {
-            const id = FUNCTIONALITY_TO_MENU_ID[r.functionality];
-            const leaf = id ? findPath(MENUS, id)?.at(-1) : undefined;
-            return !!leaf && !leaf.children?.length;
-          })
-          .map((r) => r.key)
-      : ["Alt + A"];
-    probe.style.font = "500 10.6px Poppins, system-ui, sans-serif";
-    let longestBadge = 0;
-    for (const b of badgeTexts) {
-      probe.textContent = b;
-      longestBadge = Math.max(longestBadge, probe.offsetWidth);
-    }
-    probe.remove();
-    // 18 icon + 10 gap + 20 button padding (10+10) + 12 arrow + 16 menu padding (8+8)
-    // + badge (text + padding + border + gap)
-    const max = Math.ceil(longest + 18 + 10 + 20 + 12 + 16 + 10);
-    setMenuMaxWidth(max);
-    setMenuWidth(max); // load width = same as max drag width, not hardcoded 180
-  }, [keyRows]);
   const [dragWidth, setDragWidth] = useState(180);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const dragWidthRef = useRef(180); // live width, no stale state in onUp
-  const maxWidthRef = useRef(MENU_FALLBACK_MAX_WIDTH);
-  useEffect(() => {
-    maxWidthRef.current = menuMaxWidth;
-  }, [menuMaxWidth]);
 
-  const onResizeDown = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault();
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-      const start = menuWidth; // menuWidth already holds exact width (70 stays 70), never force 56
-      dragRef.current = { startX: e.clientX, startWidth: start };
-      dragWidthRef.current = start;
-      setDragWidth(start);
-      setDragging(true);
-    },
-    [menuWidth],
-  );
+  const menuRef = useRef<HTMLElement | null>(null);
+  const onResizeDown = useCallback((e: React.PointerEvent) => {
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    // Read the real width: max-content on first drag, dragged width after that.
+    // menuWidth is null until the first drag, so state alone can't give us this.
+    // If the menu element isn't there, don't start a drag at all.
+    if (!menuRef.current) return;
+    const start = menuRef.current.offsetWidth;
+    dragRef.current = { startX: e.clientX, startWidth: start };
+    dragWidthRef.current = start;
+    setDragWidth(start);
+    setDragging(true);
+  }, []);
 
   useEffect(() => {
     if (!dragging) return;
     const onMove = (e: PointerEvent) => {
       if (!dragRef.current) return;
       const w = dragRef.current.startWidth + (e.clientX - dragRef.current.startX);
-      const clamped = Math.min(maxWidthRef.current, Math.max(MENU_MIN_WIDTH, w));
+      // No upper clamp here: CSS max-width: max-content caps the drag.
+      const clamped = Math.max(MENU_MIN_WIDTH, w);
       dragWidthRef.current = clamped; // keep ref in sync
       setDragWidth(clamped); // smooth, no snap mid-drag
     };
@@ -362,9 +310,6 @@ export default function MainApp({
       const hasChildren = !!m.children?.length;
       const isOpen = !!open[m.id];
       // LEAF-ONLY RULE: only a node with no submenu shows a shortcut badge.
-      // Top-level Account is a leaf -> shows Alt + A. Reports > Account has a
-      // submenu, so it is NOT a leaf -> no badge, even though its label is
-      // also "Account" and would otherwise match the same key row.
       const badge = hasChildren ? null : keyFor(m.label);
       return (
         <li key={m.id} className={isOpen ? "menu-li open" : "menu-li"}>
@@ -372,16 +317,14 @@ export default function MainApp({
             className={active === m.id ? "menu-item active" : "menu-item"}
             onClick={() => select(m.id, hasChildren)}
             aria-expanded={hasChildren ? isOpen : undefined}>
-            <span className="menu-item-left">
-              <FontAwesomeIcon icon={m.icon} className="menu-icon" fixedWidth />{" "}
-              <span className="menu-label">{m.label}</span>
-              {badge && <kbd className="menu-key-badge menu-label">{badge}</kbd>}
-              <span className="tooltip">
-                {m.label}
-                {badge ? ` — ${badge}` : ""}
-              </span>
+            <FontAwesomeIcon icon={m.icon} className="menu-icon" fixedWidth />
+            <span className="menu-label">{m.label}</span>
+            {badge && <kbd className="menu-key-badge">{badge}</kbd>}
+            {hasChildren && <span className="arrow">{isOpen ? "▾" : "▸"}</span>}
+            <span className="tooltip">
+              {m.label}
+              {badge ? ` — ${badge}` : ""}
             </span>
-            {hasChildren && <span className="arrow menu-label">{isOpen ? "▾" : "▸"}</span>}
           </button>
           {hasChildren && <ul className="submenu">{renderItems(m.children!)}</ul>}
         </li>
@@ -422,23 +365,24 @@ export default function MainApp({
   }
 
   return (
-    <div className="app">
-      <header className="app-header">
+    <div className="mainapp">
+      <header className="mainapp-header">
         <button className="icon-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Toggle menu">
           <FontAwesomeIcon icon={faBars} />
         </button>
         <strong className="store">{storeName}</strong>
         {/* CHANGE 3: Center title — info-only, not clickable */}
-        <span className="app-header-title">{contentTitle}</span>
+        <span className="mainapp-header-title">{contentTitle}</span>
         <span className="user">{username}</span>
         <button className="logout-btn" onClick={onLogout}>
           <FontAwesomeIcon icon={faSignOutAlt} /> Log out
         </button>
       </header>
-      <div className="app-body">
+      <div className="mainapp-body">
         <aside
+          ref={menuRef}
           className={`${menuOpen ? "menu open" : "menu"}${isCollapsedVisual ? " collapsed" : ""}${dragging ? " dragging" : ""}`}
-          style={{ width: dragging ? dragWidth : menuWidth }}>
+          style={{ width: dragging ? dragWidth : (menuWidth ?? undefined) }}>
           <nav>
             <ul className="menu-list">{renderItems(visible)}</ul>
           </nav>

@@ -1,22 +1,14 @@
-/* App.tsx does not show login screen if back-end or database is down
-   This covers our scenerio 
-   1. User logged in Browser TAB-1
-   2. shutdown back-end/database
-   3. open site in Browser TAB-2
-   4. App.tsx earlier was presenting login screen
-   5. Start back-end/database
-   6. Login again. Login successful. New httpOnly session key issued. TAB-1 silently uses new httpOnly
-   7. It is logical to show login screen only if the user is not logged in. 
-*/
+/* App.tsx */
 
 import { useCallback, useEffect, useState, useRef } from "react";
 import LoginCard, { type LoggedInUser } from "./components/credentials/LoginCard";
 import MainApp from "./components/MainApp";
 import Toast from "./components/shared/Toast";
 import { getJson, postJson, getApiErrorStatus } from "./lib/api";
-import { syncAccounts } from "./lib/accountsCache";
+import "./App.css";
+import { syncKeyConfiguration, clearKeyCache } from "./lib/keyCache";
+import { syncAccounts, clearAccountsCache } from "./lib/accountsCache";
 import type { ToastItem, ToastVariant } from "./types";
-import "./index.css";
 
 let toastId = 0;
 
@@ -31,9 +23,18 @@ export default function App() {
 
   // Auto-login: on app load, ask backend if HttpOnly cookie is still valid
 
-  function handleLoginSuccess(loggedInUser: LoggedInUser) {
+  async function handleLoginSuccess(loggedInUser: LoggedInUser) {
     syncAccounts().catch(() => {});
+    await syncKeyConfiguration() // keys: awaited, before MainApp mounts
+      .catch(() => {});
     setUser(loggedInUser);
+  }
+
+  async function handleLogout() {
+    await postJson("/logout", {}).catch(() => {});
+    clearKeyCache();
+    clearAccountsCache();
+    setUser(null);
   }
 
   useEffect(() => {
@@ -49,13 +50,6 @@ export default function App() {
       })
       .finally(() => setChecking(false));
   }, []);
-
-  async function handleLogout() {
-    await postJson("/logout", {}).catch(() => {});
-    // Even if backend is down / postJson throws, we still logout locally
-    // That's why we .catch(() => {}) — logout must clear UI even if DB is down
-    setUser(null);
-  }
 
   useEffect(() => {
     const update = () => {
@@ -99,11 +93,8 @@ export default function App() {
   const closeToast = useCallback(() => setToast(null), []);
 
   return (
-    <div
-      data-safe-area-inset-root
-      className="app-shell"
-      style={{ boxSizing: "border-box", paddingTop: "var(--safe-area-inset-top)" }}>
-      <main className="app-main" inert={isOffline ? true : undefined}>
+    <div data-safe-area-inset-root className="app-shell">
+      <main className="app" inert={isOffline ? true : undefined}>
         {/*}
         <p className="app-eyebrow">Billing System</p>
         <h1 className="app-heading">Welcome back</h1>
@@ -111,46 +102,13 @@ export default function App() {
         */}
 
         {checking ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "12px",
-              height: "100%",
-              minHeight: "60vh",
-            }}>
-            <div
-              style={{
-                width: "40px",
-                height: "40px",
-                borderRadius: "50%",
-                border: "4px solid #ddd",
-                borderTopColor: "#333",
-                animation: "spin 0.8s linear infinite",
-              }}
-            />
+          <div className="app-loading">
+            <div className="app-spinner" />
             <p>Loading...</p>
           </div>
         ) : bkdbDown ? (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              height: "100%",
-              minHeight: "60vh",
-            }}>
-            <button
-              onClick={() => window.location.reload()}
-              style={{
-                padding: "16px 48px",
-                fontSize: "1rem",
-                fontWeight: 600,
-                borderRadius: "10px",
-                cursor: "pointer",
-              }}>
+          <div className="app-retry-wrap">
+            <button className="app-retry-btn" onClick={() => window.location.reload()}>
               Retry
             </button>
           </div>
@@ -173,8 +131,8 @@ export default function App() {
       {isOffline && (
         <div className="offline-overlay" role="alert">
           <div className="offline-box">
-            <h2 style={{ color: "red" }}>No internet Connection?</h2>
-            <p style={{ color: "black" }}>Please connect. we'll be right here.</p>
+            <h2 className="offline-title">No internet Connection?</h2>
+            <p className="offline-text">Please connect. we'll be right here.</p>
           </div>
         </div>
       )}
