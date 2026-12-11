@@ -258,10 +258,8 @@
 
 .menu.collapsed .submenu .menu-li:hover>.menu-item>.tooltip {
     left: auto;
-    right: 1.6rem;
+    right: 1.8rem;
 }
-
-
 
 /* ---- Search / spacer / crumbs ---- */
 
