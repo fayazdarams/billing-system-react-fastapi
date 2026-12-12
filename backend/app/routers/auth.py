@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Response, Cookie,BackgroundTasks
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from app.database import engine
+from app.database import auth_eng
 from app.services.security import hash_password, check_password
 from app.services.email import send_otp_email
 from app.services.tenant import get_tenant_db
@@ -140,7 +140,7 @@ def forgot_password(data: ForgotPasswordIn, background_tasks: BackgroundTasks):
 
     user_email = None
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             user_id, user_email = _get_user(conn, data.username)
             if not user_id:
                 raise HTTPException(400, "Username not found")
@@ -181,7 +181,7 @@ def forgot_password(data: ForgotPasswordIn, background_tasks: BackgroundTasks):
 @router.post("/verify-code")
 def verify_code(data: VerifyCodeIn):
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             user_id, _ = _get_user(conn, data.username)  # ignore email here
             if not user_id:
                 raise HTTPException(400, "Invalid or expired code")
@@ -210,7 +210,7 @@ def reset_password(data: ResetPasswordIn):
         raise HTTPException(400, "Passwords do not match")
 
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             user_id, _ = _get_user(conn, data.username)  # ignore email here
             if not user_id:
                 raise HTTPException(400, "Invalid or expired code")
@@ -257,9 +257,8 @@ def _get_login_user(conn, username: str):
     return row[0], row[1], row[2]
 
 def _cleanup_auth():
-    
     try:
-        with engine.begin() as conn:  
+        with auth_eng.begin() as conn:  
             conn.execute(text("DELETE FROM password_reset WHERE valid_upto < NOW()"))
             conn.execute(text("DELETE FROM session WHERE valid_upto < NOW()"))
     except SQLAlchemyError as e:
@@ -277,7 +276,7 @@ def _cleanup_tenant(tenant_eng):
 def login(data: LoginIn, response: Response):
     
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             user_id, password_hash, valid_upto = _get_login_user(conn, data.username)
             if not user_id:
                 raise HTTPException(400, "Invalid username or password")
@@ -324,7 +323,7 @@ def me(session_id: str | None = Cookie(default=None)):
     if not session_id:
         raise HTTPException(401, "Not logged in")
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             row = conn.execute(
                 text("""
                     SELECT a.username, a.storenumber, a.storename FROM session s
@@ -350,7 +349,7 @@ def logout(response: Response, session_id: str | None = Cookie(default=None)):
             print(f"logout get_tenant_db failed: {e}")
 
         try:
-            with engine.begin() as conn:
+            with auth_eng.begin() as conn:
                 conn.execute(
                     text("DELETE FROM session WHERE session_value = :sid"),
                     {"sid": session_id},

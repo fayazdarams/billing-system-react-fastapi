@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.services.tenant import get_current_user_id
 from app.db_errors import handle_db_error
 # billing_auth engine — same object auth.py uses for login/register.
-from app.database import engine as billing_engine
+from app.database import auth_eng
 # bcrypt helpers — same ones auth.py uses on register/login.
 from app.services.security import hash_password, check_password
 
@@ -44,7 +44,7 @@ class ChangePasswordIn(BaseModel):
 @router.post("/change-password")
 def change_password(data: ChangePasswordIn, user_id: int = Depends(get_current_user_id)):
     try:
-        with billing_engine.begin() as conn:
+        with auth_eng.begin() as conn:
             row = conn.execute(
                 text("SELECT password_hash FROM auth WHERE id = :id"),
                 {"id": user_id},

@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from app.services.tenant import get_current_user_id
 from app.db_errors import handle_db_error
-from app.database import engine
+from app.database import auth_eng
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -87,7 +87,7 @@ class ContactInfoIn(BaseModel):
 @router.get("/contact-info")
 def get_contact_info(user_id: int = Depends(get_current_user_id)):
     try:
-        with engine.connect() as conn:
+        with auth_eng.connect() as conn:
             row = conn.execute(
                 text("SELECT storename, mobile, whatsapp, email FROM auth WHERE id = :id"),
                 {"id": user_id},
@@ -109,7 +109,7 @@ def get_contact_info(user_id: int = Depends(get_current_user_id)):
 @router.put("/contact-info")
 def update_contact_info(data: ContactInfoIn, user_id: int = Depends(get_current_user_id)):
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             row = conn.execute(
                 text("SELECT id FROM auth WHERE id = :id"),
                 {"id": user_id},

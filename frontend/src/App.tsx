@@ -8,6 +8,7 @@ import { getJson, postJson, getApiErrorStatus } from "./lib/api";
 import "./App.css";
 import { syncKeyConfiguration, clearKeyCache } from "./lib/keyCache";
 import { syncAccounts, clearAccountsCache } from "./lib/accountsCache";
+import { syncUserModules } from "./lib/userModulesCache";
 import type { ToastItem, ToastVariant } from "./types";
 
 let toastId = 0;
@@ -25,8 +26,8 @@ export default function App() {
 
   async function handleLoginSuccess(loggedInUser: LoggedInUser) {
     syncAccounts().catch(() => {});
-    await syncKeyConfiguration() // keys: awaited, before MainApp mounts
-      .catch(() => {});
+    await syncUserModules().catch(() => {});
+    await syncKeyConfiguration().catch(() => {});
     setUser(loggedInUser);
   }
 

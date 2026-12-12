@@ -369,12 +369,13 @@
 .content {
     flex: 1;
     min-width: 0;
-    padding: 16px;
+    padding: 0.5rem;
     overflow-y: auto;
     box-sizing: border-box;
     background: #f8fafc;
 }
 
+/*
 .content-top {
     display: flex;
     gap: 12px;
@@ -383,6 +384,7 @@
     flex-wrap: wrap;
     margin-bottom: 14px;
 }
+    */
 
 .placeholder {
     background: #fff;

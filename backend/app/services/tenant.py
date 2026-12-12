@@ -5,7 +5,7 @@ from urllib.parse import quote_plus
 from fastapi import Cookie, HTTPException
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
-from app.database import engine as auth_engine
+from app.database import auth_eng
 from app.db_errors import handle_db_error
 
 _tenant_engines: dict[tuple, object] = {}
@@ -15,7 +15,7 @@ def get_tenant_engine(user_id: int):
     # One row per username (uq_accounts_username), so one storenumber per user.
     # storenumber comes from here — never from the frontend payload.
     try:
-        with auth_engine.connect() as conn:
+        with auth_eng.connect() as conn:
             row = conn.execute(
                 text("SELECT databasehost, databaseuser, databasepassword, databasename, storenumber FROM auth WHERE id = :uid"),
                 {"uid": user_id},
@@ -53,7 +53,7 @@ def get_current_user_id(session_id: str | None = Cookie(default=None)) -> int:
     if not session_id:
         raise HTTPException(401, "Not logged in")
     try:
-        with auth_engine.connect() as conn:
+        with auth_eng.connect() as conn:
             row = conn.execute(
                 text("SELECT user_id FROM session WHERE session_value = :sid AND valid_upto > now()"),
                 {"sid": session_id},

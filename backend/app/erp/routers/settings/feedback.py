@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from app.services.tenant import get_current_user_id
 from app.db_errors import handle_db_error
-from app.database import engine
+from app.database import auth_eng
 
 router = APIRouter(prefix="/feedback", tags=["feedback"])
 
@@ -61,7 +61,7 @@ class FeedbackIn(BaseModel):
 @router.post("")
 def create_feedback(data: FeedbackIn, user_id: int = Depends(get_current_user_id)):
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             row = conn.execute(
                 text("SELECT storenumber, username FROM auth WHERE id = :id"),
                 {"id": user_id},
