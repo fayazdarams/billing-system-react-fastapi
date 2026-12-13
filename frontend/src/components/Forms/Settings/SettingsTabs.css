@@ -1,11 +1,12 @@
 .settings-tabs {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--tab-count, 6), minmax(0, 1fr));
     gap: 4px;
     margin-bottom: 0.5rem;
     background: #f1f3f5;
     padding: 3px;
     border-radius: 8px 8px 0 0;
+    justify-content: center;
 }
 
 .settings-tab {
@@ -54,17 +55,18 @@
     display: flex;
     flex-direction: column;
     overflow-y: auto;
-    /* --tab-index: 0 = Options ... 5 = Feedback. --form-width: per-tab width. */
-    /* LEFT (Options): form left = tab left. */
-    padding-left: calc(var(--tab-index, 0) * 100% / 6);
+    /* --tab-index, --form-width, --tab-count come from Panel style */
+    /* LEFT (Options): form left = tab left */
+    padding-left: calc(var(--tab-index, 0) * 100% / var(--tab-count, 6));
 }
 
 /* CENTER (all other tabs): form left = tab centre − form width / 2,
    clamped so the form never slides off the left or right edge. */
 .settings-tab-panel[data-mode="center"] {
-    padding-left: min(max(0px, calc(var(--tab-index, 0) * 100% / 6 + 100% / 12 - var(--form-width) / 2)),
+    padding-left: min(max(0px, calc(var(--tab-index, 0) * 100% / var(--tab-count, 6) + 100% / (2 * var(--tab-count, 6)) - var(--form-width) / 2)),
             calc(100% - var(--form-width)));
 }
+
 
 /* The form takes the width its tab declares (--form-width). */
 .settings-tab-panel>.form-page {

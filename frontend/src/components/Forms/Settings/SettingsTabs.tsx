@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState, useEffect, type CSSProperties } from "react";
 import OptionsForm from "./OptionsForm";
 import ChangePasswordForm from "./ChangePasswordForm";
 import "./SettingsTabs.css";
@@ -6,34 +6,27 @@ import type { ToastVariant } from "../../../types";
 import ContactInfoForm from "./ContactInfoForm";
 import FeedbackForm from "./FeedbackForm";
 import KeyConfigurationForm from "./KeyConfigurationForm";
+import type { UserModule } from "../../../lib/userModulesCache";
 
 type Props = {
+  modules: UserModule[]; // <-- NEW: filtered list from MainApp (/user_modules)
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
-  // Pushed up from KeyConfigurationForm after save, then up to MainApp,
-  // so menu badges + hotkeys update immediately — no refetch, no refresh.
   onKeyConfigurationSaved?: () => void | Promise<void>;
 };
 
-// One Settings menu item, tabs inside it. No separate menu item per mini-module.
-// All tabs stay mounted, inactive ones hidden — unsaved text in one tab
-// is NOT lost when you click another tab and come back.
-// ALIGNMENT RULE (locked):
-//   - Form ALWAYS appears below its tab.
-//   - Options: tab LEFT of form, form = full width.
-//   - Every other tab: tab CENTERED over form, form = one column, 300-700px.
-//   To change a tab's width, change ONLY its formWidth below. Nothing else moves.
+// Layout only — NOT permission. Permission is: is this tab in `modules`?
+// If a tab is not in modules, it is not rendered at all.
 type TabMode = "left" | "center";
-type TabKey = "options" | "change-password" | "key-configuration" | "backups" | "contact-info" | "feedback";
-const TABS: { key: TabKey; label: string; mode: TabMode; formWidth: string }[] = [
-  { key: "options", label: "Options", mode: "left", formWidth: "100%" },
-  { key: "change-password", label: "Change Password", mode: "center", formWidth: "350px" },
-  { key: "key-configuration", label: "Key Configuration", mode: "center", formWidth: "450px" },
-  { key: "backups", label: "Backups", mode: "center", formWidth: "500px" },
-  { key: "contact-info", label: "Contact-Info", mode: "center", formWidth: "380px" },
-  { key: "feedback", label: "Feedback", mode: "center", formWidth: "450px" },
-];
+const TAB_LAYOUT: Record<string, { mode: TabMode; formWidth: string }> = {
+  settingsOptions: { mode: "left", formWidth: "100%" },
+  settingsChangePassword: { mode: "center", formWidth: "350px" },
+  settingsKeys: { mode: "center", formWidth: "450px" },
+  settingsBackup: { mode: "center", formWidth: "500px" },
+  settingsContact: { mode: "center", formWidth: "380px" },
+  settingsFeedback: { mode: "center", formWidth: "450px" },
+};
 
 function ComingSoon({ label }: { label: string }) {
   return (
@@ -43,69 +36,128 @@ function ComingSoon({ label }: { label: string }) {
   );
 }
 
-// One panel per tab, each carrying its OWN position + width + mode.
-// Hidden panels stay mounted (display: none), so their unsaved state survives.
 function Panel({
   index,
-  tab,
+  mode,
+  formWidth,
+  tabCount,
   active,
   children,
 }: {
   index: number;
-  tab: (typeof TABS)[number];
+  mode: TabMode;
+  formWidth: string;
+  tabCount: number;
   active: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       className={active ? "settings-tab-panel" : "settings-tab-panel settings-tab-panel-hidden"}
-      data-mode={tab.mode}
-      style={{ "--tab-index": index, "--form-width": tab.formWidth } as CSSProperties}>
+      data-mode={mode}
+      style={{ "--tab-index": index, "--form-width": formWidth, "--tab-count": tabCount } as CSSProperties}>
       {children}
     </div>
   );
 }
 
-export default function SettingsTabs({ onCancel, onToast, onSessionExpired, onKeyConfigurationSaved }: Props) {
-  const [tab, setTab] = useState<TabKey>("options");
+export default function SettingsTabs({ modules, onCancel, onToast, onSessionExpired, onKeyConfigurationSaved }: Props) {
+  // VISIBLE TABS = only tabs backend returned.
+  // No role for Backups -> no Backups tab. No role for Feedback -> no Feedback tab.
+  // Always-allowed (change-password, key-configuration, options) are always in modules, so always shown.
+  const visibleTabs = modules
+    .filter((m) => m.module_type === "tab" && m.parent_id === "settings" && TAB_LAYOUT[m.id])
+    .sort((a, b) => {
+      const pa = a.sort_order.split(".").map(Number);
+      const pb = b.sort_order.split(".").map(Number);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+        if (d !== 0) return d;
+      }
+      return 0;
+    });
+
+  // Active tab = first visible tab, not hardcoded "options".
+  // If user has no "options" permission, "options" must not be the default.
+  const [tab, setTab] = useState<string>(() => visibleTabs[0]?.id ?? "");
+  useEffect(() => {
+    // If current tab is no longer visible (permissions revoked while open),
+    // fall back to first visible tab.
+    if (!visibleTabs.some((t) => t.id === tab)) {
+      setTab(visibleTabs[0]?.id ?? "");
+    }
+  }, [visibleTabs, tab]);
+
+  function renderTabContent(id: string) {
+    switch (id) {
+      case "settingsOptions":
+        return (
+          <OptionsForm
+            modules={modules} // <-- ADD THIS, modules is already in SettingsTabs Props
+            onCancel={onCancel}
+            onToast={onToast}
+            onSessionExpired={onSessionExpired}
+          />
+        );
+      case "settingsChangePassword":
+        return <ChangePasswordForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />;
+      case "settingsKeys":
+        return (
+          <KeyConfigurationForm
+            onToast={onToast}
+            onSessionExpired={onSessionExpired}
+            onCancel={onCancel}
+            onKeyConfigurationSaved={onKeyConfigurationSaved}
+          />
+        );
+      case "settingsBackup":
+        return <ComingSoon label="Backups" />;
+      case "settingsContact":
+        return <ContactInfoForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />;
+      case "settingsFeedback":
+        return <FeedbackForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />;
+      default:
+        return null;
+    }
+  }
+
+  if (visibleTabs.length === 0) {
+    return (
+      <div className="settings-coming-soon">
+        <p>No Settings access.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="settings-tabs-page">
+    <div className="settings-tabs-page" style={{ "--tab-count": visibleTabs.length } as CSSProperties}>
       <div className="settings-tabs" role="tablist" aria-label="Settings">
-        {TABS.map((t) => (
+        {visibleTabs.map((t) => (
           <button
-            key={t.key}
+            key={t.id}
             type="button"
             role="tab"
-            aria-selected={tab === t.key}
-            className={tab === t.key ? "settings-tab settings-tab-active" : "settings-tab"}
-            onClick={() => setTab(t.key)}>
+            aria-selected={tab === t.id}
+            className={tab === t.id ? "settings-tab settings-tab-active" : "settings-tab"}
+            onClick={() => setTab(t.id)}>
             {t.label}
           </button>
         ))}
       </div>
-      <Panel index={0} tab={TABS[0]} active={tab === "options"}>
-        <OptionsForm onCancel={onCancel} onToast={onToast} onSessionExpired={onSessionExpired} />
-      </Panel>
-      <Panel index={1} tab={TABS[1]} active={tab === "change-password"}>
-        <ChangePasswordForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
-      </Panel>
-      <Panel index={2} tab={TABS[2]} active={tab === "key-configuration"}>
-        <KeyConfigurationForm
-          onToast={onToast}
-          onSessionExpired={onSessionExpired}
-          onCancel={onCancel}
-          onKeyConfigurationSaved={onKeyConfigurationSaved}
-        />
-      </Panel>
-      <Panel index={3} tab={TABS[3]} active={tab === "backups"}>
-        <ComingSoon label="Backups" />
-      </Panel>
-      <Panel index={4} tab={TABS[4]} active={tab === "contact-info"}>
-        <ContactInfoForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
-      </Panel>
-      <Panel index={5} tab={TABS[5]} active={tab === "feedback"}>
-        <FeedbackForm onToast={onToast} onSessionExpired={onSessionExpired} onCancel={onCancel} />
-      </Panel>
+      {visibleTabs.map((t, i) => {
+        const layout = TAB_LAYOUT[t.id];
+        return (
+          <Panel
+            key={t.id}
+            index={i}
+            mode={layout.mode}
+            tabCount={visibleTabs.length}
+            formWidth={layout.formWidth}
+            active={tab === t.id}>
+            {renderTabContent(t.id)}
+          </Panel>
+        );
+      })}
     </div>
   );
 }

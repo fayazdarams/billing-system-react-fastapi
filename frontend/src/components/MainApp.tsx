@@ -318,6 +318,7 @@ export default function MainApp({
       case "settings":
         return (
           <SettingsTabs
+            modules={modules}
             onToast={onToast}
             onSessionExpired={onSessionExpired}
             onKeyConfigurationSaved={onKeyConfigurationSaved}

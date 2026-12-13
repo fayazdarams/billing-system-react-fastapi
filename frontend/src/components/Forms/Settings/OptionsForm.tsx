@@ -15,9 +15,11 @@ import {
   getOptionsMenuPositionError,
 } from "../../../lib/validation";
 import type { ToastVariant } from "../../../types";
+import type { UserModule } from "../../../lib/userModulesCache";
 import "../../shared/FormLayout.css";
 
 type Props = {
+  modules: UserModule[]; // <-- NEW: filtered list from SettingsTabs
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
@@ -96,9 +98,6 @@ function fromApi(o: Record<string, string | null>): OptionsFormState {
     screenTime: n("screenTime"),
   };
 }
-// Payload builders kept separate so the split is visible, then merged into
-// ONE request in handleSubmit. The backend PUT "" writes both tables
-// (options + user_options) inside ONE eng.begin() — no partial success.
 function toStorePayload(f: OptionsFormState) {
   return {
     billHeader: f.billHeader.trim(),
@@ -141,7 +140,7 @@ const CHECKS: { key: CheckKey; label: string }[] = [
   { key: "recordImei", label: "IMEI Entry Mandatory" },
 ];
 
-export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Props) {
+export default function OptionsForm({ modules, onCancel, onToast, onSessionExpired }: Props) {
   const [form, setForm] = useState<OptionsFormState>(emptyForm);
   const [base, setBase] = useState<OptionsFormState>(emptyForm);
   const [errors, setErrors] = useState<SettingsErrors>(emptyErrors);
@@ -152,10 +151,19 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
   const dirty = isDirty(form, base);
   const shown = (msg: string) => (submitted ? msg : "");
 
+  // VISIBLE SECTIONS = only sections backend returned under Options.
+  // No-role user -> only "appearance" survives.
+  // Check ids in modules table: if yours are different, change only these 3 strings.
+  const visibleSections = new Set(
+    modules.filter((m) => m.module_type === "section" && m.parent_id === "settingsOptions").map((m) => m.id),
+  );
+
+  console.log("visibleSections:", visibleSections);
+  const showBillPrinting = visibleSections.has("optionsPrinting");
+  const showBillingOptions = visibleSections.has("optionsBill");
+  const showAppearance = visibleSections.has("optionsAppearance");
+
   useEffect(() => {
-    // ONE GET. Backend GET "" already merges store (12) + user (3) rows
-    // into one 15-key dict, with fallback to the old store row for a
-    // user key that has no user_options row yet.
     getJson(`/options`)
       .then((d) => {
         const next = fromApi((d as { options: Record<string, string | null> }).options ?? {});
@@ -232,8 +240,6 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
     }
     setSaving(true);
     try {
-      // ONE PUT, ONE transaction on the backend (PUT "").
-      // Store + user rows commit together or roll back together — no partial success.
       const d = (await putJson("/options", { ...toStorePayload(form), ...toUserPayload(form) })) as {
         options: Record<string, string | null>;
       };
@@ -294,64 +300,70 @@ export default function OptionsForm({ onCancel, onToast, onSessionExpired }: Pro
     <div className="form-page">
       <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleEnterAsTab} noValidate>
         <div className="form-grid form-grid--3">
-          <fieldset className="form-column">
-            <legend className="form-legend">Bill Printing</legend>
-            <Field
-              id="set-billHeader"
-              label="Bill Header"
-              value={form.billHeader}
-              onChange={(v) => handleChange("billHeader", v)}
-              error={shown(errors.billHeader)}
-              required
-              autoFocus
-              submitted={submitted}
-            />
-            <Field
-              id="set-specialMessage"
-              label="Special Message"
-              as="textarea"
-              rows={2}
-              value={form.specialMessage}
-              onChange={(v) => handleChange("specialMessage", v)}
-              error={shown(errors.specialMessage)}
-              required
-              submitted={submitted}
-            />
-            {checkRow("autoPrint", "Auto Bill Print")}
-            {checkRow("printQRcode", "Print QR code in bills")}
-          </fieldset>
-          <fieldset className="form-column">
-            <legend className="form-legend">Billing Options</legend>
-            {CHECKS.map((c) => checkRow(c.key, c.label))}
-            {nullableRow("backupHistory", "Delete Backup History", "days", "10")}
-            {nullableRow("cashHistory", "Delete Cash Bills", "days", "10")}
-          </fieldset>
-          <fieldset className="form-column">
-            <legend className="form-legend">Appearance</legend>
-            <Field
-              id="set-fontSize"
-              label="Font Size"
-              value={form.fontSize}
-              onChange={(v) => handleChange("fontSize", v)}
-              as="range"
-              min={0.7}
-              max={1.25}
-              step={0.05}
-              submitted={submitted}
-            />
-            <Field
-              id="set-menuPosition"
-              label="Menu Position"
-              value={form.menuPosition}
-              onChange={(v) => handleChange("menuPosition", v)}
-              as="radio"
-              name="menuPosition"
-              options={["Left", "Right"]}
-              optionValues={["0", "1"]}
-              submitted={submitted}
-            />
-            {nullableRow("screenTime", "Screen Saver", "mins.", "30")}
-          </fieldset>
+          {showBillPrinting && (
+            <fieldset className="form-column">
+              <legend className="form-legend">Bill Printing</legend>
+              <Field
+                id="set-billHeader"
+                label="Bill Header"
+                value={form.billHeader}
+                onChange={(v) => handleChange("billHeader", v)}
+                error={shown(errors.billHeader)}
+                required
+                autoFocus
+                submitted={submitted}
+              />
+              <Field
+                id="set-specialMessage"
+                label="Special Message"
+                as="textarea"
+                rows={2}
+                value={form.specialMessage}
+                onChange={(v) => handleChange("specialMessage", v)}
+                error={shown(errors.specialMessage)}
+                required
+                submitted={submitted}
+              />
+              {checkRow("autoPrint", "Auto Bill Print")}
+              {checkRow("printQRcode", "Print QR code in bills")}
+            </fieldset>
+          )}
+          {showBillingOptions && (
+            <fieldset className="form-column">
+              <legend className="form-legend">Billing Options</legend>
+              {CHECKS.map((c) => checkRow(c.key, c.label))}
+              {nullableRow("backupHistory", "Delete Backup History", "days", "10")}
+              {nullableRow("cashHistory", "Delete Cash Bills", "days", "10")}
+            </fieldset>
+          )}
+          {showAppearance && (
+            <fieldset className="form-column">
+              <legend className="form-legend">Appearance</legend>
+              <Field
+                id="set-fontSize"
+                label="Font Size"
+                value={form.fontSize}
+                onChange={(v) => handleChange("fontSize", v)}
+                as="range"
+                min={0.7}
+                max={1.25}
+                step={0.05}
+                submitted={submitted}
+              />
+              <Field
+                id="set-menuPosition"
+                label="Menu Position"
+                value={form.menuPosition}
+                onChange={(v) => handleChange("menuPosition", v)}
+                as="radio"
+                name="menuPosition"
+                options={["Left", "Right"]}
+                optionValues={["0", "1"]}
+                submitted={submitted}
+              />
+              {nullableRow("screenTime", "Screen Saver", "mins.", "30")}
+            </fieldset>
+          )}
         </div>
         <div className="form-actions">
           <button type="submit" className={`primary-button ${saving ? "is-saving" : ""}`} disabled={saving || !dirty}>
