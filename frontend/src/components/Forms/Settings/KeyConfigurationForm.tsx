@@ -6,7 +6,6 @@ import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../.
 import "../../shared/FormLayout.css";
 import "./KeyConfigurationForm.css";
 import type { ToastVariant } from "../../../types";
-import { setKeyCache } from "../../../lib/keyCache";
 
 // Key Configuration — keyboard shortcuts, USER-specific (not store-specific).
 // Two-column table, same shape as the other Settings forms:
@@ -24,14 +23,14 @@ type Props = {
   onSessionExpired: () => void;
   // MainApp passes setKeyRows here. Called after a successful save so the
   // menu badges + hotkeys update immediately — no refetch, no refresh.
-  onSaved?: (rows: KeyRow[]) => void;
+  onKeyConfigurationSaved?: () => void | Promise<void>;
 };
 interface KeyRow {
   key: string;
   functionality: string;
 }
 
-export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpired, onSaved }: Props) {
+export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpired, onKeyConfigurationSaved }: Props) {
   const [rows, setRows] = useState<KeyRow[]>([]);
   const [base, setBase] = useState<KeyRow[]>([]);
   const [saving, setSaving] = useState(false);
@@ -119,8 +118,7 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
       const d = (await putJson("/key_configuration", { rows })) as { rows: KeyRow[] };
       onToast("Key configuration saved successfully", "success");
       apply(d.rows ?? rows);
-      setKeyCache(d.rows ?? rows); // ← add this
-      onSaved?.(d.rows ?? rows);
+      await onKeyConfigurationSaved?.();
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
       if (getApiErrorStatus(err) === 401) onSessionExpired();

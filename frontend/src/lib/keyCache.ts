@@ -1,3 +1,5 @@
+//KeyCache is no more used as keys are now stitched with menu
+
 import { getJson } from "./api";
 
 export type KeyRow = { key: string; functionality: string };
