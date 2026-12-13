@@ -61,7 +61,7 @@ export function syncAccounts(): Promise<void> {
   syncing = (async () => {
     if (!seeded) {
       const res = await getJson(`/sync/allData?entity=accounts`);
-      cache = res.rows ?? res;
+      cache = res.rows ?? [];
       lastMutationId = res.lastMutationId ?? 0;
       seeded = true;
       return;
