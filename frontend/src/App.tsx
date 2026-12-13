@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import LoginCard, { type LoggedInUser } from "./components/credentials/LoginCard";
 import MainApp from "./components/MainApp";
 import Toast from "./components/shared/Toast";
-import { getJson, postJson, getApiErrorStatus } from "./lib/api";
+import { getJson, postJson, getApiErrorMessage, getApiErrorStatus } from "./lib/api";
+
 import "./App.css";
 //import { syncKeyConfiguration, clearKeyCache } from "./lib/keyCache"; //KeyCache is no more used as keys are now stitched with menu
 
 import { syncAccounts, clearAccountsCache } from "./lib/accountsCache";
-import { syncUserModules, clearUserModulesCache } from "./lib/userModulesCache";
+import { syncUserModules, getUserModulesCache, clearUserModulesCache } from "./lib/userModulesCache";
 import type { ToastItem, ToastVariant } from "./types";
 
 let toastId = 0;
@@ -26,10 +27,21 @@ export default function App() {
   // Auto-login: on app load, ask backend if HttpOnly cookie is still valid
 
   async function handleLoginSuccess(loggedInUser: LoggedInUser) {
+    // Accounts are non-blocking — menu works without them.
     syncAccounts().catch(() => {});
-    await syncUserModules().catch(() => {});
-    //await syncKeyConfiguration().catch(() => {}); //KeyCache is no more used as keys are now stitched with menu
-    setUser(loggedInUser);
+
+    try {
+      await syncUserModules();
+      const modules = getUserModulesCache();
+
+      if (!modules || modules.length === 0) {
+        throw new Error("Unauthorised access — no role / permission assigned. Contact Store Owner.");
+      }
+      setUser(loggedInUser);
+    } catch (e) {
+      showToast(getApiErrorMessage(e), "error");
+      handleLogout();
+    }
   }
 
   async function handleLogout() {

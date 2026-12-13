@@ -20,23 +20,14 @@ export function getUserModulesCache(): UserModule[] | null {
   return moduleCache ? [...moduleCache] : null;
 }
 
-export function setUserModulesCache(rows: UserModule[]): void {
-  moduleCache = [...rows];
-}
-
 export function clearUserModulesCache(): void {
   moduleCache = null;
 }
 
 // Sync: fetch once, fill cache. Called at login, like syncAccounts / syncKeyConfiguration.
 // Never throws — a failed fetch just leaves cache empty, menu shows nothing.
-export async function syncUserModules(): Promise<UserModule[]> {
-  try {
-    const d = (await getJson("/user_modules")) as { modules: UserModule[] };
-    const rows = d.modules ?? [];
-    setUserModulesCache(rows);
-    return rows;
-  } catch {
-    return getUserModulesCache() ?? [];
-  }
+export async function syncUserModules(): Promise<void> {
+  const res = (await getJson("/user_modules")) as { modules: UserModule[] };
+  const rows = res.modules ?? [];
+  moduleCache = [...rows];
 }

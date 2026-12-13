@@ -11,6 +11,7 @@ def send_otp_email(to_email: str, username: str, otp: str) -> bool:
         logger.warning("RESEND_API_KEY not configured, skipping email")
         return False
     if not to_email:
+        print(f"FORGOT-PASSWORD OTP for {username}: {otp} (valid 10 min)")
         logger.warning(f"No email for user {username}, skipping email")
         return False
 

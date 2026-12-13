@@ -35,6 +35,7 @@ import Dashboard from "./Queries/Dashboard";
 import AccountTable from "./Queries/AccountsTable";
 import SettingsTabs from "./Forms/Settings/SettingsTabs";
 import { getUserModulesCache, syncUserModules, type UserModule } from "../lib/userModulesCache";
+import { getApiErrorMessage, getApiErrorStatus } from "../lib/api";
 import "./MainApp.css";
 
 type MenuItem = UserModule & { children?: MenuItem[] };
@@ -264,8 +265,19 @@ export default function MainApp({
   // SettingsTabs calls this - we refetch user_modules (which now includes keys)
   // and rebuild menu from new cache.
   async function onKeyConfigurationSaved() {
-    const fresh = await syncUserModules();
-    setModules(fresh);
+    try {
+      await syncUserModules();
+      const modules = getUserModulesCache();
+      if (!modules || modules.length === 0) {
+        onToast("Unauthorised access — your permissions were revoked. Contact Store Owner.", "error");
+        onLogout();
+        return;
+      }
+      setModules(modules); // normal key-swap: menu rebuilds with new badges
+    } catch (err) {
+      onToast(getApiErrorMessage(err), "error");
+      if (getApiErrorStatus(err) === 401) onSessionExpired();
+    }
   }
 
   function renderItems(items: MenuItem[]) {
