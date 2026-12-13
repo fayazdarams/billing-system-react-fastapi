@@ -10,6 +10,15 @@ router = APIRouter(prefix="/user_modules", tags=["user_modules"])
 @router.get("")
 def get_user_modules(db=Depends(get_tenant_db)):
     tenant_eng, user_id, storenumber = db
+
+    # Always-allowed — NOT in role_permissions, NOT assignable / revocable.
+    # Every user gets these, even with zero roles.
+    ALWAYS_ALLOWED = {
+        "settingsKeys",          # Settings -> Key Configuration
+        "settingsChangePassword",# Settings -> Change Password
+        "optionsAppearance",     # Settings -> Options -> Appearance
+    }
+
     try:
         # 1. Modules + permission_codes from billing_auth
         with auth_eng.connect() as aconn:
@@ -26,7 +35,6 @@ def get_user_modules(db=Depends(get_tenant_db)):
             modules = [dict(r._mapping) for r in module_rows]
 
         # 1b. Keys for this user, from tenant DB
-        #     key_configuration.functionality == modules.label, e.g. 'Account'
         with tenant_eng.connect() as tconn:
             key_rows = tconn.execute(text("""
                 SELECT key, functionality FROM key_configuration WHERE user_id = :user_id
@@ -45,6 +53,7 @@ def get_user_modules(db=Depends(get_tenant_db)):
 
             if admin_row is not None:
                 # Admin: all modules, full codes, + keys
+                # (Admin already gets ALWAYS_ALLOWED via all modules, no extra work)
                 for m in modules:
                     m['key'] = key_map.get(m['label'])
                 return {"modules": modules}
@@ -66,6 +75,17 @@ def get_user_modules(db=Depends(get_tenant_db)):
             return any(f"{m['id']}:{a}" in user_permissions for a in m['permission_codes'])
 
         visible_ids = {m['id'] for m in modules if is_visible(m)}
+
+        # 3b. ALWAYS-ALLOWED — add even if user has zero roles / zero permissions.
+        #      Only add ids that actually exist in modules table, so a typo
+        #      in ALWAYS_ALLOWED doesn't create a ghost module.
+        existing_ids = {m['id'] for m in modules}
+        visible_ids |= (ALWAYS_ALLOWED & existing_ids)
+
+        # 3c. Parent chain — walk up until root.
+        #      This is what makes appearance visible:
+        #      appearance -> options -> settings
+        #      Without this, buildTree in MainApp would drop appearance.
         changed = True
         while changed:
             changed = False
@@ -78,7 +98,13 @@ def get_user_modules(db=Depends(get_tenant_db)):
         for m in modules:
             if m['id'] not in visible_ids:
                 continue
-            allowed = [a for a in m['permission_codes'] if f"{m['id']}:{a}" in user_permissions]
+            if m['id'] in ALWAYS_ALLOWED:
+                # Grant full codes for always-allowed modules.
+                # Key Configuration needs edit (PUT), Change Password needs edit,
+                # Appearance needs edit — filtering by user_permissions would give [].
+                allowed = list(m['permission_codes'])
+            else:
+                allowed = [a for a in m['permission_codes'] if f"{m['id']}:{a}" in user_permissions]
             visible_modules.append({**m, "permission_codes": allowed, "key": key_map.get(m['label'])})
 
         return {"modules": visible_modules}

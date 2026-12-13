@@ -27,16 +27,9 @@ export default function App() {
   // Auto-login: on app load, ask backend if HttpOnly cookie is still valid
 
   async function handleLoginSuccess(loggedInUser: LoggedInUser) {
-    // Accounts are non-blocking — menu works without them.
     syncAccounts().catch(() => {});
-
     try {
       await syncUserModules();
-      const modules = getUserModulesCache();
-
-      if (!modules || modules.length === 0) {
-        throw new Error("Unauthorised access — no role / permission assigned. Contact Store Owner.");
-      }
       setUser(loggedInUser);
     } catch (e) {
       showToast(getApiErrorMessage(e), "error");
