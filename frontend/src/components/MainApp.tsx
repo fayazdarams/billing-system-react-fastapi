@@ -252,7 +252,7 @@ export default function MainApp({
       return;
     }
 
-    setOpen(ancestors);
+    setOpen({});
     setActive(id);
     setContentTitle(leaf.label);
     setMenuOpen(false);
