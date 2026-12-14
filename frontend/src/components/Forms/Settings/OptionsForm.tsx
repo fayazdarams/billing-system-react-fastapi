@@ -158,7 +158,6 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
     modules.filter((m) => m.module_type === "section" && m.parent_id === "settingsOptions").map((m) => m.id),
   );
 
-  console.log("visibleSections:", visibleSections);
   const showBillPrinting = visibleSections.has("optionsPrinting");
   const showBillingOptions = visibleSections.has("optionsBill");
   const showAppearance = visibleSections.has("optionsAppearance");

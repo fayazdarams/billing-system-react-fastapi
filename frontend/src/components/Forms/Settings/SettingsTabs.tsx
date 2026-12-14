@@ -104,6 +104,7 @@ export default function SettingsTabs({ modules, onCancel, onToast, onSessionExpi
       case "settingsKeys":
         return (
           <KeyConfigurationForm
+            modules={modules}
             onToast={onToast}
             onSessionExpired={onSessionExpired}
             onCancel={onCancel}

@@ -212,13 +212,10 @@ export default function MainApp({
         return;
       const letter = e.key.length === 1 ? e.key.toUpperCase() : "";
       if (!letter) return;
-      // Find leaf module whose key ends with this letter
       const target = modules.find((m) => m.key && m.key.split("+").at(-1)?.trim().toUpperCase() === letter);
       if (!target) return;
-      // LEAF-ONLY: parent has no shortcut - backend already gives key only to leaves,
-      // but double-check via tree
-      const node = findPath(MENUS, target.id)?.at(-1);
-      if (!node || node.children?.length) return;
+      const path = findPath(MENUS, target.id);
+      if (!path) return;
       e.preventDefault();
       navigateToMenuId(target.id);
     }
@@ -243,12 +240,18 @@ export default function MainApp({
     const path = findPath(MENUS, id);
     if (!path) return;
     const leaf = path[path.length - 1];
-    if (leaf.children?.length) {
-      setOpen((p) => ({ ...p, [id]: !p[id] }));
-      return;
-    }
+
+    // Open all ancestors first — same for leaf and parent.
     const ancestors: Record<string, boolean> = {};
     path.slice(0, -1).forEach((m) => (ancestors[m.id] = true));
+
+    if (leaf.children?.length) {
+      setOpen((p) => ({ ...p, ...ancestors, [id]: true }));
+      setMenuOpen(false);
+      setQuery("");
+      return;
+    }
+
     setOpen(ancestors);
     setActive(id);
     setContentTitle(leaf.label);
@@ -284,8 +287,7 @@ export default function MainApp({
     return items.map((m) => {
       const hasChildren = !!m.children?.length;
       const isOpen = !!open[m.id];
-      // LEAF-ONLY: only leaf shows badge, badge is m.key from backend
-      const badge = hasChildren ? null : m.key;
+      const badge = m.key; // menu, submenu, or leaf — if backend gave it a key, show it
       const icon = m.icon ? ICONS[m.icon] : undefined;
       return (
         <li key={m.id} className={isOpen ? "menu-li open" : "menu-li"}>
@@ -309,7 +311,6 @@ export default function MainApp({
   }
 
   function renderContent() {
-    console.log("active:", active);
     switch (active) {
       case "dashboard":
         return <Dashboard onOpen={openFromDashboard} />;

@@ -82,8 +82,8 @@
 .menu {
     position: relative;
     top: auto;
-    width: max-content;
-    max-width: max-content;
+    width: 190px;
+    max-width: 190px;
     bottom: auto;
     transform: none;
     flex-shrink: 0;
@@ -214,6 +214,9 @@
     display: block;
 }
 
+.menu-li.open>.submenu {
+    display: block;
+}
 
 .menu.collapsed {
     width: 56px;
@@ -296,14 +299,13 @@
 
 
 .menu-crumbs {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    padding: 2px;
     border-top: 1px solid #e2e8f0;
+    padding: 2px;
+    width: 100%;
+    min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
+    flex: 0 0 auto;
 }
 
 

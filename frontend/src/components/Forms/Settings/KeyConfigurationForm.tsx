@@ -2,66 +2,71 @@ import { useState, useRef, useEffect } from "react";
 import ConfirmDialog from "../../shared/ConfirmDialog";
 import type { FormEvent } from "react";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
-import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
+import { putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
 import "../../shared/FormLayout.css";
 import "./KeyConfigurationForm.css";
 import type { ToastVariant } from "../../../types";
+import type { UserModule } from "../../../lib/userModulesCache";
 
-// Key Configuration — keyboard shortcuts, USER-specific (not store-specific).
-// Two-column table, same shape as the other Settings forms:
-//   form-page > form > form-grid > fieldset (the table) + form-actions (Save/Cancel).
-// Left column = Keys. FIXED: never draggable, never reordered, never edited.
-// Right column = Functionality. DRAGGABLE: drag one functionality, drop it over
-// another, and the two SWAP. Keys stay where they were; only functionalities trade.
-// React way (old code swapped DOM nodes with insertBefore — we never touch the
-// DOM): the drag swaps two `functionality` values in state; React re-renders.
-// Save/Cancel: same as Contact-Info. Cancel with changes -> ConfirmDialog,
-// YES saves, NO resets. Width: 600px, set by the tab in SettingsTabs.tsx.
 type Props = {
+  modules: UserModule[]; // <-- SOURCE OF TRUTH. Already visible-only, each with .key
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
   onSessionExpired: () => void;
-  // MainApp passes setKeyRows here. Called after a successful save so the
-  // menu badges + hotkeys update immediately — no refetch, no refresh.
   onKeyConfigurationSaved?: () => void | Promise<void>;
 };
 interface KeyRow {
   key: string;
-  functionality: string;
+  functionality: string; // display only — never sent to backend
+  module_id: string; // <-- what the backend stores
 }
 
-export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpired, onKeyConfigurationSaved }: Props) {
-  const [rows, setRows] = useState<KeyRow[]>([]);
-  const [base, setBase] = useState<KeyRow[]>([]);
+// Modules -> rows. Only modules that have a key get a row.
+// No filtering — modules is already visible-only.
+function rowsFromModules(modules: UserModule[]): KeyRow[] {
+  const rows = modules
+    .filter((m) => m.key)
+    .map((m) => ({ key: m.key as string, functionality: m.label, module_id: m.id }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+
+  return rows;
+}
+
+export default function KeyConfigurationForm({
+  modules,
+  onCancel,
+  onToast,
+  onSessionExpired,
+  onKeyConfigurationSaved,
+}: Props) {
+  const [rows, setRows] = useState<KeyRow[]>(() => rowsFromModules(modules));
+  const [base, setBase] = useState<KeyRow[]>(() => rowsFromModules(modules));
   const [saving, setSaving] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const dragIndexRef = useRef<number | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const isDirty = rows.some((r, i) => r.functionality !== base[i]?.functionality);
+  // Compare by module_id, not label — two modules can both be "Account".
+  const isDirty = rows.some((r, i) => r.module_id !== base[i]?.module_id);
 
-  function apply(next: KeyRow[]) {
-    setRows(next);
-    setBase(next);
-  }
+  // If modules change from outside (e.g. after save + refetch in MainApp),
+  // rebuild — but don't clobber unsaved drags.
   useEffect(() => {
-    getJson("/key_configuration")
-      .then((d) => apply((d as { rows: KeyRow[] }).rows ?? []))
-      .catch((err) => {
-        onToast(getApiErrorMessage(err), "error");
-        if (getApiErrorStatus(err) === 401) onSessionExpired();
-      });
+    if (!isDirty) {
+      const next = rowsFromModules(modules);
+      setRows(next);
+      setBase(next);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [modules]);
 
-  // ---- Drag & drop: swap the two functionalities, keys stay put ----
   function handleDragStart(index: number) {
     dragIndexRef.current = index;
     setDragIndex(index);
   }
   function handleDragOver(e: React.DragEvent, index: number) {
-    e.preventDefault(); // Required — without it, drop never fires.
+    e.preventDefault();
     if (dragIndexRef.current !== index) setOverIndex(index);
   }
   function handleDragLeave() {
@@ -73,12 +78,13 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
     setDragIndex(null);
     dragIndexRef.current = null;
     if (from == null || from === index) return;
-    // Swap ONLY the functionalities. Keys (rows[i].key) never move.
     setRows((prev) => {
       const next = [...prev];
-      const t = next[from].functionality;
-      next[from] = { ...next[from], functionality: next[index].functionality };
-      next[index] = { ...next[index], functionality: t };
+      // Swap the MODULE (module_id + label) together. Key stays in place.
+      const a = next[from];
+      const b = next[index];
+      next[from] = { ...a, functionality: b.functionality, module_id: b.module_id };
+      next[index] = { ...b, functionality: a.functionality, module_id: a.module_id };
       return next;
     });
   }
@@ -113,11 +119,15 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
       return;
     }
     setSaving(true);
-
     try {
-      const d = (await putJson("/key_configuration", { rows })) as { rows: KeyRow[] };
+      // Send only what the table has: key + module_id. No functionality.
+      await putJson("/key_configuration", {
+        rows: rows.map((r) => ({ key: r.key, module_id: r.module_id })),
+      });
       onToast("Key configuration saved successfully", "success");
-      apply(d.rows ?? rows);
+      setBase(rows);
+      // MainApp refetches /user_modules -> new modules -> rows rebuild via useEffect.
+      // No GET /key_configuration needed anywhere.
       await onKeyConfigurationSaved?.();
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
@@ -139,11 +149,9 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
               </div>
               {rows.map((row, i) => (
                 <div key={row.key} className="key-config-row" role="row">
-                  {/* Keys: fixed — not draggable, never move. */}
                   <div className="key-config-key" role="gridcell">
                     <kbd>{row.key}</kbd>
                   </div>
-                  {/* Functionality: draggable — this is what swaps. */}
                   <div
                     role="gridcell"
                     className={
@@ -167,7 +175,6 @@ export default function KeyConfigurationForm({ onCancel, onToast, onSessionExpir
               ))}
             </div>
           </fieldset>
-          {/* Buttons OUTSIDE the fieldset, INSIDE the grid — centered wrt the form. */}
           <div className="form-actions">
             <button
               type="submit"
