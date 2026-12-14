@@ -256,7 +256,7 @@
 .menu.collapsed .menu-li:hover>.menu-item>.tooltip {
     display: block;
     left: auto;
-    right: 1.3rem;
+    right: 1.8rem;
 }
 
 .menu.collapsed .submenu .menu-li:hover>.menu-item>.tooltip {
