@@ -190,7 +190,6 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
               onChange={(v) => handleChange("mobile", v)}
               error={shown(errors.mobile)}
               required
-              autoFocus={!is_store_admin}
               submitted={submitted}
               maxLength={10}
               inputMode="numeric"

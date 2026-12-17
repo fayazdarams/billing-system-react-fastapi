@@ -1,4 +1,4 @@
-import { useState, useEffect, type CSSProperties } from "react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import OptionsForm from "./OptionsForm";
 import ChangePasswordForm from "./ChangePasswordForm";
 import "./SettingsTabs.css";
@@ -51,8 +51,35 @@ function Panel({
   active: boolean;
   children: React.ReactNode;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const lastFocusedId = useRef<string>("");
+
+  useEffect(() => {
+    if (!active) return;
+    const t = setTimeout(() => {
+      const root = panelRef.current;
+      if (!root) return;
+      const target =
+        (lastFocusedId.current ? root.querySelector<HTMLElement>(`#${CSS.escape(lastFocusedId.current)}`) : null) ??
+        root.querySelector<HTMLElement>("[autofocus]") ??
+        root.querySelector<HTMLElement>("textarea:not([disabled])") ??
+        root.querySelector<HTMLElement>(
+          'input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]):not([disabled]), select:not([disabled])',
+        ) ??
+        root.querySelector<HTMLElement>("input:not([disabled])");
+      target?.focus();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [active]);
+
   return (
     <div
+      ref={panelRef}
+      onFocus={(e) => {
+        if ((e.target as HTMLElement).id) {
+          lastFocusedId.current = (e.target as HTMLElement).id;
+        }
+      }}
       className={active ? "settings-tab-panel" : "settings-tab-panel settings-tab-panel-hidden"}
       data-mode={mode}
       style={{ "--tab-index": index, "--form-width": formWidth, "--tab-count": tabCount } as CSSProperties}>
