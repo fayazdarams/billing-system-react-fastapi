@@ -9,7 +9,7 @@ from datetime import date
 from app.database import auth_eng
 from app.services.security import hash_password, check_password
 from app.services.email import send_otp_email
-from app.services.tenant import get_tenant_db
+from app.services.tenant import get_tenant_db,seed_default_keys
 from app.db_errors import handle_db_error
 
 
@@ -31,6 +31,8 @@ class RegisterIn(BaseModel):
         if not re.fullmatch(r"[A-Za-z0-9._-]+", v):
             raise ValueError("Username cannot contain spaces. Use letters, numbers, . _ - only.")
         return v
+
+
 
 @router.post("/register")
 def register(data: RegisterIn):
@@ -74,8 +76,8 @@ def register(data: RegisterIn):
                 },
             ).scalar_one()
 
-            # 2. Insert admin user, using that storenumber
-            conn.execute(
+            # 2. Insert admin user, using that storenumber, get back userid
+            user_id = conn.execute(
                 text("""
                     INSERT INTO users
                     (username, password_hash, mobile, whatsapp, email,
@@ -83,6 +85,7 @@ def register(data: RegisterIn):
                     VALUES
                     (:username, :password_hash, :mobile, :whatsapp, :email,
                     :storenumber, true, true)
+                    RETURNING userid
                 """),
                 {
                     "username": data.username,
@@ -92,9 +95,14 @@ def register(data: RegisterIn):
                     "email": data.email,
                     "storenumber": storenumber,
                 },
-            )
+            ).scalar_one()
     except SQLAlchemyError as e:
         handle_db_error(e)
+
+    # 3. Auth committed above. Now seed default keys in tenant DB.
+    # Must be outside auth transaction: get_tenant_engine does its own
+    # auth lookup for this userid, row must be visible/committed first.
+    seed_default_keys(user_id)
 
     return {"message": "User created successfully"}
 
@@ -365,7 +373,7 @@ def logout(response: Response, session_id: str | None = Cookie(default=None)):
     if session_id:
         tenant_eng = None
         try:
-            tenant_eng, _,_ = get_tenant_db(session_id)
+            tenant_eng, _,_,_ = get_tenant_db(session_id)
         except Exception as e:
             print(f"logout get_tenant_db failed: {e}")
 

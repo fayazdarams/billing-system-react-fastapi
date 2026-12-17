@@ -68,9 +68,41 @@ def get_current_user_id(session_id: str | None = Cookie(default=None)) -> int:
         # Don't convert all errors to 401. 503 / 500 must stay 503 / 500.
         handle_db_error(e)
 
-
-
 def get_tenant_db(session_id: str | None = Cookie(default=None)):
     user_id = get_current_user_id(session_id)
     eng, storenumber,is_store_admin = get_tenant_engine(user_id)
     return eng, user_id, storenumber,is_store_admin
+
+
+
+DEFAULT_KEYS = [
+    ("account", "Alt + A"),
+    ("settings", "Alt + G"),
+    ("item", "Alt + I"),
+    ("accountLedger", "Alt + L"),
+    ("itemLedger", "Alt + M"),
+    ("purchase", "Alt + P"),
+    ("receipt", "Alt + R"),
+    ("sales", "Alt + S"),
+    ("transactions", "Alt + T"),
+    ("accountWise", "Alt + W"),
+    ("payment", "Alt + Y"),
+]
+
+def seed_default_keys(user_id: int):
+    eng, _storenumber, _is_store_admin = get_tenant_engine(user_id)
+    try:
+        with eng.begin() as conn:
+            conn.execute(
+                text("""
+                    INSERT INTO key_configuration (user_id, key, module_id)
+                    VALUES (:user_id, :key, :module_id)
+                    ON CONFLICT (user_id, module_id) DO NOTHING
+                """),
+                [
+                    {"user_id": user_id, "key": key, "module_id": module_id}
+                    for module_id, key in DEFAULT_KEYS
+                ],
+            )
+    except SQLAlchemyError as e:
+        handle_db_error(e)
