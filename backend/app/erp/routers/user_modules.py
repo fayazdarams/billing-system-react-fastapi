@@ -8,23 +8,13 @@ router = APIRouter(prefix="/user_modules", tags=["user_modules"])
 
 @router.get("")
 def get_user_modules(db=Depends(get_tenant_db)):
-    tenant_eng, user_id, storenumber = db
+    tenant_eng, user_id, storenumber, is_store_admin = db
 
     try:
         with tenant_eng.connect() as conn:
             rows = conn.execute(
                 text("""
                 WITH RECURSIVE
-                is_admin AS (
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM user_roles ur
-                        JOIN roles r ON r.id = ur.role_id
-                        WHERE ur.user_id = :user_id
-                          AND ur.storenumber = :storenumber
-                          AND r.name = 'Admin'
-                    ) AS flag
-                ),
                 user_perms AS (
                     SELECT DISTINCT rp.module_id, rp.permission_code
                     FROM user_roles ur
@@ -41,12 +31,8 @@ def get_user_modules(db=Depends(get_tenant_db)):
                     UNION
                     SELECT module_id FROM always_allowed
                     UNION
-                    -- Admin: all modules. Without this, Admin (who has no role_permissions)
-                    -- only gets the 3 always-allowed.
-                    SELECT id FROM modules WHERE (SELECT flag FROM is_admin)
+                    SELECT id FROM modules WHERE :is_store_admin
                 ),
-                -- Parent chain: appearance -> options -> settings
-                -- Recursive, so any depth works. No Python while-loop.
                 visible(module_id) AS (
                     SELECT module_id FROM base_visible
                     UNION
@@ -59,7 +45,7 @@ def get_user_modules(db=Depends(get_tenant_db)):
                     m.id, m.parent_id, m.label, m.icon, m.route,
                     m.module_type, m.sort_order,
                     CASE
-                        WHEN (SELECT flag FROM is_admin) THEN
+                        WHEN :is_store_admin THEN
                             COALESCE((SELECT array_agg(mp.permission_code ORDER BY mp.permission_code)
                                       FROM module_permissions mp WHERE mp.module_id = m.id), '{}')
                         WHEN m.id IN (SELECT module_id FROM always_allowed) THEN
@@ -77,10 +63,10 @@ def get_user_modules(db=Depends(get_tenant_db)):
                  AND kc.user_id = :user_id
                 ORDER BY string_to_array(m.sort_order, '.')::int[]
                 """),
-                {"user_id": user_id, "storenumber": storenumber},
+                {"user_id": user_id, "storenumber": storenumber, "is_store_admin": is_store_admin},
             ).fetchall()
 
-            return {"modules": [dict(r._mapping) for r in rows]}
+            return {"modules": [dict(r._mapping) for r in rows],"is_store_admin": is_store_admin,}
 
     except SQLAlchemyError as e:
         handle_db_error(e)

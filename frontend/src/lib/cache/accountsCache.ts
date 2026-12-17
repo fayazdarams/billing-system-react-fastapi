@@ -1,6 +1,6 @@
 //Cache for account Master
 
-import { getJson } from "./api";
+import { getJson } from "../api";
 
 export type AccountRow = {
   id: number;

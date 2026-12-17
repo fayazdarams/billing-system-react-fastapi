@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import Field from "../shared/Field";
 import { handleEnterAsTab } from "../../lib/enterAsTab";
 import { isDirty } from "../../lib/isDirty";
-import type { AccountRow } from "../../lib/accountsCache";
+import type { AccountRow } from "../../lib/cache/accountsCache";
 import {
   getAccountAadharError,
   getAccountAddressError,

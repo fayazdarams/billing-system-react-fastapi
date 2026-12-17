@@ -8,7 +8,7 @@ import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../.
 import "../../shared/FormLayout.css";
 import type { ToastVariant } from "../../../types";
 import { getStoreNameError, getEmailError, getMobileError } from "../../../lib/validation";
-
+import { getIsStoreAdmin } from "../../../lib/cache/userModulesCache";
 type Props = {
   onCancel: () => void;
   onToast: (message: string, variant: ToastVariant) => void;
@@ -56,9 +56,10 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
   const formRef = useRef<HTMLFormElement>(null);
   const dirty = isDirty(form, base);
   const shown = (msg: string) => (submitted ? msg : "");
+  const is_store_admin = getIsStoreAdmin();
 
   useEffect(() => {
-    getJson("/auth/contact-info")
+    getJson("/contact-info")
       .then((d) => {
         const next = fromApi(d as Record<string, string | null>);
         setForm(next);
@@ -142,7 +143,7 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
     };
     setSaving(true);
     try {
-      const d = (await putJson("/auth/contact-info", payload)) as Record<string, string | null>;
+      const d = (await putJson("/contact-info", payload)) as Record<string, string | null>;
       onToast("Contact information saved successfully", "success");
       // Trust server response, not local values — same guard as AccountForm.
       const next = typeof d?.storename === "string" ? fromApi(d) : { ...form };
@@ -151,7 +152,7 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
       setErrors(emptyErrors);
       setSubmitted(false);
       setTimeout(() => {
-        formEl.querySelector<HTMLElement>("#ci-storename")?.focus();
+        formEl.querySelector<HTMLElement>(is_store_admin ? "#ci-storename" : "#ci-mobile")?.focus();
       }, 0);
     } catch (err) {
       onToast(getApiErrorMessage(err), "error");
@@ -167,18 +168,20 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
         <div className="form-grid">
           <fieldset className="form-column">
             <legend className="form-legend"></legend>
-            <Field
-              id="ci-storename"
-              label="Store Name"
-              type="text"
-              value={form.storename}
-              onChange={(v) => handleChange("storename", v)}
-              error={shown(errors.storename)}
-              required
-              autoFocus
-              submitted={submitted}
-              maxLength={100}
-            />
+            {is_store_admin && (
+              <Field
+                id="ci-storename"
+                label="Store Name"
+                type="text"
+                value={form.storename}
+                onChange={(v) => handleChange("storename", v)}
+                error={shown(errors.storename)}
+                required
+                autoFocus
+                submitted={submitted}
+                maxLength={100}
+              />
+            )}
             <Field
               id="ci-mobile"
               label="Mobile Number"
@@ -187,6 +190,7 @@ export default function ContactInfoForm({ onCancel, onToast, onSessionExpired }:
               onChange={(v) => handleChange("mobile", v)}
               error={shown(errors.mobile)}
               required
+              autoFocus={!is_store_admin}
               submitted={submitted}
               maxLength={10}
               inputMode="numeric"

@@ -17,9 +17,11 @@ def get_tenant_engine(user_id: int):
     try:
         with auth_eng.connect() as conn:
             row = conn.execute(
-                text("SELECT databasehost, databaseuser, databasepassword, databasename, storenumber FROM auth WHERE id = :uid"),
-                {"uid": user_id},
-            ).first()
+                text("""SELECT st.databasehost, st.databaseuser, st.databasepassword, st.databasename, 
+                        st.storenumber,u.is_store_admin FROM stores st 
+                        JOIN users u ON st.storenumber= u.store_number WHERE u.userid = :uid"""),
+                        {"uid": user_id},
+                    ).first()
     except SQLAlchemyError as e:
         # This is Auth DB error, not Tenant DB error
         # handle_db_error will walk:
@@ -33,13 +35,13 @@ def get_tenant_engine(user_id: int):
     if not row:
         raise HTTPException(401, "User not found")
 
-    host, db_user, db_pass, db_name, storenumber = row
+    host, db_user, db_pass, db_name, storenumber,is_store_admin = row
     key = (host, db_user, db_name)
     if key in _tenant_engines:
         # Engine is cached per DB, but storenumber is per USER.
         # Two users can share one tenant DB with different storenumbers,
         # so return the fresh storenumber from this row, not a cached one.
-        return _tenant_engines[key], storenumber
+        return _tenant_engines[key], storenumber,is_store_admin
 
     # URL-encode password, otherwise @ : / # in password breaks the URL
     safe_pass = quote_plus(db_pass or "")
@@ -47,7 +49,7 @@ def get_tenant_engine(user_id: int):
 
     eng = create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_timeout=5)
     _tenant_engines[key] = eng
-    return eng, storenumber
+    return eng, storenumber,is_store_admin
 
 def get_current_user_id(session_id: str | None = Cookie(default=None)) -> int:
     if not session_id:
@@ -70,5 +72,5 @@ def get_current_user_id(session_id: str | None = Cookie(default=None)) -> int:
 
 def get_tenant_db(session_id: str | None = Cookie(default=None)):
     user_id = get_current_user_id(session_id)
-    eng, storenumber = get_tenant_engine(user_id)
-    return eng, user_id, storenumber
+    eng, storenumber,is_store_admin = get_tenant_engine(user_id)
+    return eng, user_id, storenumber,is_store_admin

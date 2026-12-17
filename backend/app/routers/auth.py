@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Response, Cookie,BackgroundTasks
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from datetime import date
 from app.database import auth_eng
 from app.services.security import hash_password, check_password
 from app.services.email import send_otp_email
@@ -42,26 +43,26 @@ def register(data: RegisterIn):
     db_name = os.getenv("DEMO_DB_NAME")
 
     try:
-        with engine.begin() as conn:
+        with auth_eng.begin() as conn:
             exists = conn.execute(
-                text("SELECT 1 FROM auth WHERE username = :u"),
+                text("SELECT 1 FROM users WHERE username = :u"),
                 {"u": data.username},
             ).first()
             if exists:
                 raise HTTPException(400, "Username already exists")
 
-            conn.execute(
+            # 1. Insert store, get back the generated storenumber
+            storenumber = conn.execute(
                 text("""
-                    INSERT INTO auth
-                    (username, password_hash, storename, mobile, whatsapp, email,
-                     databaseuser, databasepassword, databasename, databasehost)
+                    INSERT INTO stores
+                    (storename, mobile, whatsapp, email,
+                    databaseuser, databasepassword, databasename, databasehost)
                     VALUES
-                    (:username, :password_hash, :storename, :mobile, :whatsapp, :email,
-                     :db_user, :db_pass, :db_name, :db_host)
+                    (:storename, :mobile, :whatsapp, :email,
+                    :db_user, :db_pass, :db_name, :db_host)
+                    RETURNING storenumber
                 """),
                 {
-                    "username": data.username,
-                    "password_hash": hash_password(data.password),
                     "storename": data.storeName,
                     "mobile": data.mobile,
                     "whatsapp": data.whatsapp,
@@ -71,16 +72,28 @@ def register(data: RegisterIn):
                     "db_name": db_name,
                     "db_host": db_host,
                 },
+            ).scalar_one()
+
+            # 2. Insert admin user, using that storenumber
+            conn.execute(
+                text("""
+                    INSERT INTO users
+                    (username, password_hash, mobile, whatsapp, email,
+                    store_number, is_store_admin, is_active)
+                    VALUES
+                    (:username, :password_hash, :mobile, :whatsapp, :email,
+                    :storenumber, true, true)
+                """),
+                {
+                    "username": data.username,
+                    "password_hash": hash_password(data.password),
+                    "mobile": data.mobile,
+                    "whatsapp": data.whatsapp,
+                    "email": data.email,
+                    "storenumber": storenumber,
+                },
             )
     except SQLAlchemyError as e:
-        # engine.begin() already rolls back on exception.
-        # handle_db_error walks:
-        # InterfaceError / DatabaseError
-        # -> IntegrityError -> UniqueViolation + constraint_name
-        # -> OperationalError -> InvalidPassword (28P01) -> 500 config error
-        # -> OperationalError -> ConnectionException -> 503 unavailable
-        # HTTPException raised inside the try is NOT a SQLAlchemyError,
-        # so it propagates untouched.
         handle_db_error(e)
 
     return {"message": "User created successfully"}
@@ -107,19 +120,19 @@ class ResetPasswordIn(BaseModel):
 def _get_user(conn, username: str):
     """Return (user_id, email) for forgot-password — needs email to send OTP."""
     row = conn.execute(
-        text("SELECT id, email FROM auth WHERE username = :u"),
+        text("SELECT userid, email, store_number FROM users WHERE username = :u"),
         {"u": username},
     ).first()
     if not row:
-        return None, None
-    return row[0], row[1]
+        return None, None, None
+    return row[0], row[1], row[2]
 
 
 def _get_valid_reset(conn, user_id: int, code: str):
     """Find latest unused, unexpired reset row (Handles Race condition also) and check code hash."""
     row = conn.execute(
         text("""
-            SELECT id, code_hash FROM password_reset
+            SELECT resetid, code_hash FROM password_reset
             WHERE user_id = :uid AND status = 'pending' AND valid_upto > now()
             ORDER BY created_at DESC LIMIT 1
         """),
@@ -141,18 +154,23 @@ def forgot_password(data: ForgotPasswordIn, background_tasks: BackgroundTasks):
     user_email = None
     try:
         with auth_eng.begin() as conn:
-            user_id, user_email = _get_user(conn, data.username)
+            user_id, user_email, storenumber = _get_user(conn, data.username)
             if not user_id:
                 raise HTTPException(400, "Username not found")
+
+            if not user_email or not user_email.strip():
+                user_email = conn.execute(
+                                text("SELECT email FROM stores WHERE storenumber = :s"),
+                                {"s": storenumber},
+                            ).scalar_one_or_none()
+
             # 1. Mark old pending OTPs that timed out as 'expired'
             conn.execute(
                 text("""
                     UPDATE password_reset SET status = 'expired'
                     WHERE user_id = :uid AND status = 'pending' AND valid_upto <= now()
-                """),
-                {"uid": user_id},
+                """),   {"uid": user_id},
             )
-
             # 2. Mark remaining pending OTPs (still within 10 min) as 'discarded'
             conn.execute(
                 text("""
@@ -182,7 +200,7 @@ def forgot_password(data: ForgotPasswordIn, background_tasks: BackgroundTasks):
 def verify_code(data: VerifyCodeIn):
     try:
         with auth_eng.begin() as conn:
-            user_id, _ = _get_user(conn, data.username)  # ignore email here
+            user_id, _,_ = _get_user(conn, data.username)  # ignore email , storenumber here
             if not user_id:
                 raise HTTPException(400, "Invalid or expired code")
             reset_id = _get_valid_reset(conn, user_id, data.code)
@@ -194,7 +212,7 @@ def verify_code(data: VerifyCodeIn):
             conn.execute(
                 text("""
                     UPDATE password_reset SET status = 'discarded'
-                    WHERE user_id = :uid AND status = 'pending' AND id != :rid
+                    WHERE user_id = :uid AND status = 'pending' AND resetid != :rid
                 """),
                 {"uid": user_id, "rid": reset_id},
             )
@@ -211,7 +229,7 @@ def reset_password(data: ResetPasswordIn):
 
     try:
         with auth_eng.begin() as conn:
-            user_id, _ = _get_user(conn, data.username)  # ignore email here
+            user_id, _ ,_= _get_user(conn, data.username)  # ignore email,storenumber here
             if not user_id:
                 raise HTTPException(400, "Invalid or expired code")
 
@@ -221,12 +239,12 @@ def reset_password(data: ResetPasswordIn):
 
             # Update password
             conn.execute(
-                text("UPDATE auth SET password_hash = :ph WHERE id = :uid"),
+                text("UPDATE users SET password_hash = :ph WHERE userid = :uid"),
                 {"ph": hash_password(data.newPassword), "uid": user_id},
             )
             # Mark code as used — one-time use
             conn.execute(
-                text("UPDATE password_reset SET status = 'used' WHERE id = :rid"),
+                text("UPDATE password_reset SET status = 'used' WHERE resetid = :rid"),
                 {"rid": reset_id},
             )
             # Option B — kill all sessions, force re-login (same as Change Password)
@@ -249,13 +267,17 @@ class LoginIn(BaseModel):
 
 def _get_login_user(conn, username: str):
     row = conn.execute(
-        text("SELECT id, password_hash, valid_upto FROM auth WHERE username = :u"),
+        text("""
+            SELECT u.userid, u.password_hash, s.valid_upto, u.is_active
+            FROM users u
+            JOIN stores s ON s.storenumber = u.store_number
+            WHERE u.username = :u
+        """),
         {"u": username},
     ).first()
     if not row:
-        return None, None, None
-    return row[0], row[1], row[2]
-
+        return None, None, None, None
+    return row[0], row[1], row[2], row[3]
 def _cleanup_auth():
     try:
         with auth_eng.begin() as conn:  
@@ -274,25 +296,22 @@ def _cleanup_tenant(tenant_eng):
 
 @router.post("/login")
 def login(data: LoginIn, response: Response):
-    
+
     try:
         with auth_eng.begin() as conn:
-            user_id, password_hash, valid_upto = _get_login_user(conn, data.username)
+            user_id, password_hash, valid_upto, is_active = _get_login_user(conn, data.username)
+
             if not user_id:
                 raise HTTPException(400, "Invalid username or password")
             if not check_password(data.password, password_hash):
                 raise HTTPException(400, "Invalid username or password")
-
-            # valid_upto is DATE — must be >= today, NULL = expired
-            is_valid = conn.execute(
-                text("SELECT :v IS NOT NULL AND :v >= CURRENT_DATE"),
-                {"v": valid_upto},
-            ).scalar()
-            if not is_valid:
+            if not is_active:
+                raise HTTPException(400, "User is deactivated. Please contact admin.")
+            
+            if valid_upto is None or valid_upto < date.today():
                 raise HTTPException(400, "Your account has expired. Please contact admin.")
 
-
-            conn.execute(text("""DELETE FROM session WHERE valid_upto < NOW()"""))
+            conn.execute(text("DELETE FROM session WHERE valid_upto < NOW()"))
 
             session_value = secrets.token_urlsafe(32)
             conn.execute(
@@ -302,7 +321,7 @@ def login(data: LoginIn, response: Response):
                 """),
                 {"uid": user_id, "sval": session_value},
             )
-            
+
     except SQLAlchemyError as e:
         handle_db_error(e)
 
@@ -312,11 +331,10 @@ def login(data: LoginIn, response: Response):
         max_age=12 * 60 * 60,
         httponly=True,
         samesite="lax",
-        secure=False,  # False for localhost http, True in production https
+        secure=False,
         path="/",
     )
     return {"message": "Login successful"}
-
 
 @router.get("/me")
 def me(session_id: str | None = Cookie(default=None)):
@@ -326,9 +344,12 @@ def me(session_id: str | None = Cookie(default=None)):
         with auth_eng.begin() as conn:
             row = conn.execute(
                 text("""
-                    SELECT a.username, a.storenumber, a.storename FROM session s
-                    JOIN auth a ON a.id = s.user_id
-                    WHERE s.session_value = :sid AND s.valid_upto > now()
+                    SELECT u.username, u.store_number, st.storename
+                    FROM session sess
+                    JOIN users u ON u.userid = sess.user_id
+                    JOIN stores st ON st.storenumber = u.store_number
+                    WHERE sess.session_value = :sid
+                      AND sess.valid_upto > now()
                 """),
                 {"sid": session_id},
             ).first()
@@ -344,7 +365,7 @@ def logout(response: Response, session_id: str | None = Cookie(default=None)):
     if session_id:
         tenant_eng = None
         try:
-            tenant_eng, _ = get_tenant_db(session_id)
+            tenant_eng, _,_ = get_tenant_db(session_id)
         except Exception as e:
             print(f"logout get_tenant_db failed: {e}")
 

@@ -164,7 +164,7 @@ def _row_to_dict(r) -> dict:
 
 @router.post("", status_code=201)
 def create_account(data: AccountIn, db=Depends(get_tenant_db)):
-    eng, _, storenumber = db
+    eng, _, storenumber,_ = db
     try:
         with eng.begin() as conn:
             row = conn.execute(
@@ -195,7 +195,7 @@ def list_accounts(
     account_id: int | None = None,  
     db=Depends(get_tenant_db),
 ):
-    eng, _, storenumber = db
+    eng, _, storenumber,_ = db
     try:
         with eng.connect() as conn:
             conditions = ["storenumber = :sn"]
@@ -218,7 +218,7 @@ def list_accounts(
 
 @router.put("/{account_id}")
 def update_account(account_id: int, data: AccountIn, db=Depends(get_tenant_db)):
-    eng, _, storenumber = db
+    eng, _, storenumber,_ = db
     try:
         with eng.begin() as conn:
             row = conn.execute(
@@ -246,7 +246,7 @@ def update_account(account_id: int, data: AccountIn, db=Depends(get_tenant_db)):
 
 @router.delete("/{account_id}")
 def delete_account(account_id: int, db=Depends(get_tenant_db)):
-    eng, _, storenumber = db
+    eng, _, storenumber,_ = db
     try:
         with eng.begin() as conn:
             deleted = conn.execute(

@@ -9,7 +9,7 @@ from app.database import auth_eng
 # bcrypt helpers — same ones auth.py uses on register/login.
 from app.services.security import hash_password, check_password
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/change_password", tags=["change_password"])
 
 
 # ---- Schemas - mirrors frontend ChangePasswordForm ----
@@ -41,21 +41,21 @@ class ChangePasswordIn(BaseModel):
         return self
 
 
-@router.post("/change-password")
+@router.post("")
 def change_password(data: ChangePasswordIn, user_id: int = Depends(get_current_user_id)):
     try:
         with auth_eng.begin() as conn:
             row = conn.execute(
-                text("SELECT password_hash FROM auth WHERE id = :id"),
+                text("SELECT password_hash FROM users WHERE userid = :id"),
                 {"id": user_id},
             ).first()
             if row is None:
-                raise HTTPException(401, "Session expired")
+                 raise HTTPException(401, "User not found")
             # Column name, not row[0] — same rule as accounts.py / sync.py.
             if not check_password(data.oldPassword, dict(row._mapping)["password_hash"]):
                 raise HTTPException(400, "Old Password is incorrect")
             conn.execute(
-                text("UPDATE auth SET password_hash = :h WHERE id = :id"),
+                text("UPDATE users SET password_hash = :h WHERE userid = :id"),
                 {"h": hash_password(data.newPassword), "id": user_id},
             )
             # Option B (decided earlier): change password deletes ALL sessions, user logs out.

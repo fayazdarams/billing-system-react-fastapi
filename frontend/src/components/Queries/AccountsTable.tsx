@@ -42,7 +42,7 @@ import {
   syncAccounts,
   isSeeded,
   type AccountRow,
-} from "../../lib/accountsCache";
+} from "../../lib/cache/accountsCache";
 import "./AccountsTable.css";
 
 type Props = {

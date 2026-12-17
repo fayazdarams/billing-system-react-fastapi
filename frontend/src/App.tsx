@@ -9,8 +9,8 @@ import { getJson, postJson, getApiErrorMessage, getApiErrorStatus } from "./lib/
 import "./App.css";
 //import { syncKeyConfiguration, clearKeyCache } from "./lib/keyCache"; //KeyCache is no more used as keys are now stitched with menu
 
-import { syncAccounts, clearAccountsCache } from "./lib/accountsCache";
-import { syncUserModules, getUserModulesCache, clearUserModulesCache } from "./lib/userModulesCache";
+import { syncAccounts, clearAccountsCache } from "./lib/cache/accountsCache";
+import { syncUserModules, clearUserModulesCache } from "./lib/cache/userModulesCache";
 import type { ToastItem, ToastVariant } from "./types";
 
 let toastId = 0;

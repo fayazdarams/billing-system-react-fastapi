@@ -50,7 +50,7 @@ class KeyConfigurationIn(BaseModel):
 
 @router.put("")
 def update_key_configuration(data: KeyConfigurationIn, db=Depends(get_tenant_db)):
-    eng, user_id, _storenumber = db
+    eng, user_id, _,_ = db
     try:
         with eng.begin() as conn:
             if data.rows:

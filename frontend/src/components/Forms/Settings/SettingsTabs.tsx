@@ -6,7 +6,7 @@ import type { ToastVariant } from "../../../types";
 import ContactInfoForm from "./ContactInfoForm";
 import FeedbackForm from "./FeedbackForm";
 import KeyConfigurationForm from "./KeyConfigurationForm";
-import type { UserModule } from "../../../lib/userModulesCache";
+import type { UserModule } from "../../../lib/cache/userModulesCache";
 
 type Props = {
   modules: UserModule[]; // <-- NEW: filtered list from MainApp (/user_modules)

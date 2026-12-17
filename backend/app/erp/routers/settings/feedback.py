@@ -63,21 +63,21 @@ def create_feedback(data: FeedbackIn, user_id: int = Depends(get_current_user_id
     try:
         with auth_eng.begin() as conn:
             row = conn.execute(
-                text("SELECT storenumber, username FROM auth WHERE id = :id"),
+                text("SELECT store_number FROM users WHERE userid = :id"),
                 {"id": user_id},
             ).first()
             if row is None:
-                raise HTTPException(401, "Session expired")
+                raise HTTPException(401, "User not found")
             # Column names, not row[0] / row[1] — same rule as accounts.py / contact_info.py.
             d = dict(row._mapping)
             conn.execute(
                 text(
-                    "INSERT INTO feedback (storenumber, username, category, message) "
-                    "VALUES (:sn, :username, :category, :message)"
+                    "INSERT INTO feedback (store_number, user_id, category, message) "
+                    "VALUES (:sn, :user_id, :category, :message)"
                 ),
                 {
-                    "sn": d["storenumber"],
-                    "username": d["username"],
+                    "sn": d["store_number"],
+                    "user_id": user_id,
                     "category": data.category,
                     "message": data.message,
                 },

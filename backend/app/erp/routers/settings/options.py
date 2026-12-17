@@ -195,7 +195,7 @@ def _merged_options(store_rows, user_rows) -> dict:
 
 @router.get("")
 def get_options(db=Depends(get_tenant_db)):
-    eng, user_id, storenumber = db
+    eng, user_id, storenumber,_ = db
     try:
         with eng.connect() as conn:
             store_rows = conn.execute(
@@ -213,7 +213,7 @@ def get_options(db=Depends(get_tenant_db)):
 
 @router.put("")
 def update_options(data: OptionsIn, db=Depends(get_tenant_db)):
-    eng, user_id, storenumber = db
+    eng, user_id, storenumber,_ = db
     store_values = _store_to_db_values(data)
     user_values = _user_to_db_values(data)
     try:

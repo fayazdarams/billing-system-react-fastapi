@@ -48,6 +48,7 @@ export async function postJson(path: string, body: unknown) {
 export async function putJson(path: string, body: unknown) {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 10000);
+
   try {
     const res = await fetch(`${API_URL}${path}`, {
       method: "PUT",

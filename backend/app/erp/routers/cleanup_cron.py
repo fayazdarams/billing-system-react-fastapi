@@ -11,7 +11,7 @@ def main():
         with auth_eng.begin() as conn:
             conn.execute(text("DELETE FROM password_reset WHERE valid_upto < NOW()"))
             conn.execute(text("DELETE FROM session WHERE valid_upto < NOW()"))
-            users = conn.execute(text("SELECT id FROM auth")).fetchall()
+            users = conn.execute(text("SELECT userid FROM users")).fetchall()
     except Exception as e:
         print(f"cleanup cron auth failed: {e}")
         return
@@ -19,7 +19,7 @@ def main():
     # 2. Tenant DB cleanup - for every user in auth
     for (user_id,) in users:
         try:
-            tenant_eng,_ = get_tenant_engine(user_id)
+            tenant_eng,_,_ = get_tenant_engine(user_id)
             with tenant_eng.begin() as conn:
                 conn.execute(text("DELETE FROM mutations WHERE created_at < now() - interval '3 days'"))
             print(f"cleaned tenant for user {user_id}")

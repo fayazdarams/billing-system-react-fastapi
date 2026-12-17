@@ -49,7 +49,7 @@ def list_mutations(
     db=Depends(get_tenant_db),
 ):
     _get_config(entity)  # validate only, Query-1 does not need table
-    eng, _, storenumber = db
+    eng, _, storenumber,_ = db
 
     conditions = ["m.storenumber = :sn", "m.entity = :en"]
     params: dict = {"sn": storenumber, "en": entity}
@@ -100,7 +100,7 @@ def list_delta(
     table = cfg["table"]
     cols = cfg["cols"]
     row_to_dict = cfg["row_to_dict"]
-    eng, _, storenumber = db
+    eng, _, storenumber,_ = db
 
     conditions = [
         "m.entity = :en",
@@ -160,7 +160,7 @@ def list_all(
     table = cfg["table"]
     cols = cfg["cols"]
     row_to_dict = cfg["row_to_dict"]
-    eng, _, storenumber = db
+    eng, _, storenumber,_ = db
 
     cols_sql = ", ".join(cols)
 

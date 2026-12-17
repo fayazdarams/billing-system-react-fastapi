@@ -34,7 +34,7 @@ import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import Dashboard from "./Queries/Dashboard";
 import AccountTable from "./Queries/AccountsTable";
 import SettingsTabs from "./Forms/Settings/SettingsTabs";
-import { getUserModulesCache, syncUserModules, type UserModule } from "../lib/userModulesCache";
+import { getUserModulesCache, syncUserModules, type UserModule } from "../lib/cache/userModulesCache";
 import { getApiErrorMessage, getApiErrorStatus } from "../lib/api";
 import "./MainApp.css";
 
@@ -155,6 +155,7 @@ export default function MainApp({
   // Menu — from userModulesCache, filled at login. No MENUS array, no keyCache join.
   // Badge is m.key directly, from merged backend.
   const [modules, setModules] = useState<UserModule[]>(() => getUserModulesCache() ?? []);
+
   const MENUS = useMemo(() => buildTree(modules), [modules]);
 
   const [dragWidth, setDragWidth] = useState(180);
@@ -163,6 +164,7 @@ export default function MainApp({
   const dragWidthRef = useRef(180);
 
   const menuRef = useRef<HTMLElement | null>(null);
+
   const onResizeDown = useCallback((e: React.PointerEvent) => {
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -178,6 +180,8 @@ export default function MainApp({
   const isCollapsedVisual = dragging ? dragWidth <= LABEL_HIDE_WIDTH : collapsed;
   const crumbs = findPath(MENUS, active) ?? [];
   const visible = filterMenus(MENUS, query.trim().toLowerCase());
+
+  console.log("Modules", modules);
 
   useEffect(() => {
     if (!dragging) return;

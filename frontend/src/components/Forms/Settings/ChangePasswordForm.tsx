@@ -81,18 +81,20 @@ export default function ChangePasswordForm({ onToast, onSessionExpired, onCancel
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
+    const formEl = e.currentTarget;
     const nextErrors = validateAll(form);
     setErrors(nextErrors);
     setSubmitted(true);
     if (Object.values(nextErrors).some(Boolean)) {
       setTimeout(() => {
-        e.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       }, 0);
       return;
     }
+
     setSaving(true);
     try {
-      await postJson("/auth/change-password", { oldPassword: form.oldPassword, newPassword: form.newPassword });
+      await postJson("/change_password", { oldPassword: form.oldPassword, newPassword: form.newPassword });
       onToast("Password changed. Please login with your new password.", "success");
       // Backend deleted all sessions (incl. this one) — same as before. Log out.
       onSessionExpired();
