@@ -29,11 +29,13 @@ import {
   faCalendarDay,
   faCalendarAlt,
   faStar,
+  faUserShield,
 } from "@fortawesome/free-solid-svg-icons";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import Dashboard from "./Queries/Dashboard";
 import AccountTable from "./Queries/AccountsTable";
 import SettingsTabs from "./Forms/Settings/SettingsTabs";
+import AdminTabs from "./Forms/Admin/AdminTabs";
 import { getUserModulesCache, syncUserModules, type UserModule } from "../lib/cache/userModulesCache";
 import { getApiErrorMessage, getApiErrorStatus } from "../lib/api";
 import "./MainApp.css";
@@ -71,6 +73,7 @@ const ICONS: Record<string, IconDefinition> = {
   faCalendarDay,
   faCalendarAlt,
   faStar,
+  faUserShield,
 };
 
 // Flat list from /user_modules -> tree by parent_id, sorted by sort_order
@@ -293,6 +296,8 @@ export default function MainApp({
       const isOpen = !!open[m.id];
       const badge = m.key; // menu, submenu, or leaf — if backend gave it a key, show it
       const icon = m.icon ? ICONS[m.icon] : undefined;
+      console.log("Label", m.label);
+      console.log("icon", icon);
       return (
         <li key={m.id} className={isOpen ? "menu-li open" : "menu-li"}>
           <button
@@ -327,6 +332,19 @@ export default function MainApp({
             onToast={onToast}
             onSessionExpired={onSessionExpired}
             onKeyConfigurationSaved={onKeyConfigurationSaved}
+            onCancel={() => {
+              setActive("dashboard");
+              setContentTitle("Dashboard");
+            }}
+          />
+        );
+
+      case "admin":
+        return (
+          <AdminTabs
+            modules={modules}
+            onToast={onToast}
+            onSessionExpired={onSessionExpired}
             onCancel={() => {
               setActive("dashboard");
               setContentTitle("Dashboard");

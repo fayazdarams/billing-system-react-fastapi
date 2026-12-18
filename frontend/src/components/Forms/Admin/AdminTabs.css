@@ -1,0 +1,102 @@
+.admin-tabs {
+    display: grid;
+    grid-template-columns: repeat(var(--tab-count, 6), minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 0.5rem;
+    background: #f1f3f5;
+    padding: 3px;
+    border-radius: 8px 8px 0 0;
+    justify-content: center;
+}
+
+.admin-tab {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    padding: 10px 8px;
+    font-size: 0.92rem;
+    cursor: pointer;
+    color: #6c757d;
+    margin-bottom: 0;
+    text-align: center;
+    min-width: 0;
+    border-radius: 6px 6px 0 0;
+}
+
+.admin-tab:hover {
+    color: #000;
+    font-weight: bold;
+}
+
+.admin-tab-active {
+    color: #000;
+    background: #fff;
+}
+
+.admin-tab-panel {
+    background: #fff;
+    border-radius: 0 0 8px 8px;
+}
+
+.admin-coming-soon {
+    padding: 24px 0;
+    color: var(--text-muted, #6c757d);
+}
+
+.admin-tabs-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.admin-tab-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.admin-tab-panel>.form-page {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+}
+
+/* CENTER (all other tabs): form left = tab centre − form width / 2,
+   clamped so the form never slides off the left or right edge. */
+.admin-tab-panel[data-mode="center"] {
+    padding-left: min(max(0px, calc(var(--tab-index, 0) * 100% / var(--tab-count, 6) + 100% / (2 * var(--tab-count, 6)) - var(--form-width) / 2)),
+            calc(100% - var(--form-width)));
+}
+
+
+/* The form takes the width its tab declares (--form-width). */
+.admin-tab-panel>.form-page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    width: var(--form-width, 100%);
+}
+
+/* Coming-soon tabs have no form — their div takes the same width. */
+.admin-tab-panel>.admin-coming-soon {
+    width: var(--form-width, 100%);
+}
+
+.admin-tab-panel>.form-page>form {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.admin-tab-panel.admin-tab-panel-hidden {
+    display: none;
+}
+
+@media (max-width: 899px) {
+    .admin-tab-panel {
+        padding-left: 0;
+    }
+}

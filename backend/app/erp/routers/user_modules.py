@@ -8,7 +8,7 @@ router = APIRouter(prefix="/user_modules", tags=["user_modules"])
 
 @router.get("")
 def get_user_modules(db=Depends(get_tenant_db)):
-    tenant_eng, user_id, storenumber, is_store_admin = db
+    tenant_eng, user_id, _, is_store_admin = db
 
     try:
         with tenant_eng.connect() as conn:
@@ -20,9 +20,7 @@ def get_user_modules(db=Depends(get_tenant_db)):
                     FROM user_roles ur
                     JOIN role_permissions rp ON rp.role_id = ur.role_id
                     WHERE ur.user_id = :user_id
-                      AND ur.storenumber = :storenumber
-                      AND rp.storenumber = :storenumber
-                ),
+                    ),
                 always_allowed AS (
                     SELECT unnest(ARRAY['settingsKeys', 'settingsChangePassword', 'optionsAppearance']) AS module_id
                 ),
@@ -63,7 +61,7 @@ def get_user_modules(db=Depends(get_tenant_db)):
                  AND kc.user_id = :user_id
                 ORDER BY string_to_array(m.sort_order, '.')::int[]
                 """),
-                {"user_id": user_id, "storenumber": storenumber, "is_store_admin": is_store_admin},
+                {"user_id": user_id, "is_store_admin": is_store_admin},
             ).fetchall()
 
             return {"modules": [dict(r._mapping) for r in rows],"is_store_admin": is_store_admin,}

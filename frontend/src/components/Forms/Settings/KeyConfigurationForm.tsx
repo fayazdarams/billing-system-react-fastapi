@@ -6,7 +6,7 @@ import { putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api
 import "../../shared/FormLayout.css";
 import "./KeyConfigurationForm.css";
 import type { ToastVariant } from "../../../types";
-import type { UserModule } from "../../../lib/userModulesCache";
+import type { UserModule } from "../../../lib/cache/userModulesCache";
 
 type Props = {
   modules: UserModule[]; // <-- SOURCE OF TRUTH. Already visible-only, each with .key

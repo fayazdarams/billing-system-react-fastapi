@@ -10,6 +10,9 @@ from app.erp.routers.settings.changePassword import router as changePassword_rou
 from app.erp.routers.settings.ContactInfo import router as contactInfo_router
 from app.erp.routers.settings.keyConfiguration import router as keyConfiguration_router
 from app.erp.routers.settings.feedback import router as feedback_router
+from app.erp.routers.admin.users import  router as users_router
+from app.erp.routers.admin.roles import  router as roles_router
+
 
 
 
@@ -33,7 +36,8 @@ app.include_router(changePassword_router)
 app.include_router(contactInfo_router)
 app.include_router(keyConfiguration_router)
 app.include_router(feedback_router)
-
+app.include_router(users_router)
+app.include_router(roles_router)
 
 @app.get("/")
 def root():

@@ -46,7 +46,8 @@
 .settings-tabs-page {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 77px);
+    height: 100%;
+    min-height: 0;
 }
 
 .settings-tab-panel {
@@ -54,10 +55,13 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
-    /* --tab-index, --form-width, --tab-count come from Panel style */
-    /* LEFT (Options): form left = tab left */
-    padding-left: calc(var(--tab-index, 0) * 100% / var(--tab-count, 6));
+    overflow: hidden;
+}
+
+.settings-tab-panel>.form-page {
+    flex: 1;
+    min-height: 0;
+    height: auto;
 }
 
 /* CENTER (all other tabs): form left = tab centre − form width / 2,
