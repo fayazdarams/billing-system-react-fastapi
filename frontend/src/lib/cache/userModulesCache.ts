@@ -9,6 +9,7 @@ export type UserModule = {
   module_type: "menu" | "tab" | "section";
   sort_order: string;
   permission_codes: string[];
+  basic_permission_codes: string[];
   key: string | null; // NEW - from merged backend
 };
 

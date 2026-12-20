@@ -16,18 +16,12 @@ def get_user_modules(db=Depends(get_tenant_db)):
                 text("""
                 WITH RECURSIVE
                 user_perms AS (
-                    SELECT DISTINCT rp.module_id, rp.permission_code
-                    FROM user_roles ur
-                    JOIN role_permissions rp ON rp.role_id = ur.role_id
-                    WHERE ur.user_id = :user_id
+                    SELECT module_id, permission_code
+                    FROM user_permissions
+                    WHERE user_id = :user_id
                     ),
-                always_allowed AS (
-                    SELECT unnest(ARRAY['settingsKeys', 'settingsChangePassword', 'optionsAppearance']) AS module_id
-                ),
                 base_visible AS (
                     SELECT module_id FROM user_perms
-                    UNION
-                    SELECT module_id FROM always_allowed
                     UNION
                     SELECT id FROM modules WHERE :is_store_admin
                 ),
@@ -46,13 +40,13 @@ def get_user_modules(db=Depends(get_tenant_db)):
                         WHEN :is_store_admin THEN
                             COALESCE((SELECT array_agg(mp.permission_code ORDER BY mp.permission_code)
                                       FROM module_permissions mp WHERE mp.module_id = m.id), '{}')
-                        WHEN m.id IN (SELECT module_id FROM always_allowed) THEN
-                            COALESCE((SELECT array_agg(mp.permission_code ORDER BY mp.permission_code)
-                                      FROM module_permissions mp WHERE mp.module_id = m.id), '{}')
                         ELSE
                             COALESCE((SELECT array_agg(up.permission_code ORDER BY up.permission_code)
                                       FROM user_perms up WHERE up.module_id = m.id), '{}')
                     END AS permission_codes,
+                    COALESCE((SELECT array_agg(mp.permission_code ORDER BY mp.permission_code)
+                              FROM module_permissions mp
+                              WHERE mp.module_id = m.id AND mp.is_basic), '{}') AS basic_permission_codes,
                     kc.key AS key
                 FROM modules m
                 JOIN visible v ON v.module_id = m.id
@@ -64,7 +58,7 @@ def get_user_modules(db=Depends(get_tenant_db)):
                 {"user_id": user_id, "is_store_admin": is_store_admin},
             ).fetchall()
 
-            return {"modules": [dict(r._mapping) for r in rows],"is_store_admin": is_store_admin,}
+            return {"modules": [dict(r._mapping) for r in rows], "is_store_admin": is_store_admin}
 
     except SQLAlchemyError as e:
         handle_db_error(e)

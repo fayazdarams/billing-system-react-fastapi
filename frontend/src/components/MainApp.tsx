@@ -35,7 +35,7 @@ import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import Dashboard from "./Queries/Dashboard";
 import AccountTable from "./Queries/AccountsTable";
 import SettingsTabs from "./Forms/Settings/SettingsTabs";
-import AdminTabs from "./Forms/Admin/AdminTabs";
+import UsersForm from "./Forms/Admin/UsersForm";
 import { getUserModulesCache, syncUserModules, type UserModule } from "../lib/cache/userModulesCache";
 import { getApiErrorMessage, getApiErrorStatus } from "../lib/api";
 import "./MainApp.css";
@@ -341,7 +341,7 @@ export default function MainApp({
 
       case "admin":
         return (
-          <AdminTabs
+          <UsersForm
             modules={modules}
             onToast={onToast}
             onSessionExpired={onSessionExpired}

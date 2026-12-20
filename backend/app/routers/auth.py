@@ -9,7 +9,7 @@ from datetime import date
 from app.database import auth_eng
 from app.services.security import hash_password, check_password
 from app.services.email import send_otp_email
-from app.services.tenant import get_tenant_db,seed_default_keys
+from app.services.tenant import get_tenant_engine,get_tenant_db,seed_default_keys
 from app.db_errors import handle_db_error
 
 
@@ -319,6 +319,18 @@ def login(data: LoginIn, response: Response):
             if valid_upto is None or valid_upto < date.today():
                 raise HTTPException(400, "Your account has expired. Please contact admin.")
 
+            tenant_eng, _storenumber, is_store_admin = get_tenant_engine(user_id)
+            if not is_store_admin:
+                try:
+                    with tenant_eng.connect() as tconn:
+                      has_perm = tconn.execute(
+                            text("SELECT EXISTS (SELECT 1 FROM user_permissions WHERE user_id = :uid)"),
+                            {"uid": user_id},
+                            ).scalar()
+                except SQLAlchemyError as e:
+                    handle_db_error(e)
+                if not has_perm:
+                    raise HTTPException(400, "No permissions assigned. Please contact admin.")
             conn.execute(text("DELETE FROM session WHERE valid_upto < NOW()"))
 
             session_value = secrets.token_urlsafe(32)
