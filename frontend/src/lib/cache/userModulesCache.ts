@@ -13,8 +13,6 @@ export type UserModule = {
   key: string | null; // NEW - from merged backend
 };
 
-// In-memory only, same as keyCache / accountsCache: no localStorage, no IndexedDB.
-// Full reload on refresh is accepted — cache is refilled at login.
 let moduleCache: UserModule[] | null = null;
 let is_store_admin = false;
 

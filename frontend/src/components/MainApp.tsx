@@ -155,8 +155,6 @@ export default function MainApp({
   const [collapsed, setCollapsed] = useState(false);
   const [menuWidth, setMenuWidth] = useState<number | null>(null);
 
-  // Menu — from userModulesCache, filled at login. No MENUS array, no keyCache join.
-  // Badge is m.key directly, from merged backend.
   const [modules, setModules] = useState<UserModule[]>(() => getUserModulesCache() ?? []);
 
   const MENUS = useMemo(() => buildTree(modules), [modules]);
@@ -183,8 +181,6 @@ export default function MainApp({
   const isCollapsedVisual = dragging ? dragWidth <= LABEL_HIDE_WIDTH : collapsed;
   const crumbs = findPath(MENUS, active) ?? [];
   const visible = filterMenus(MENUS, query.trim().toLowerCase());
-
-  console.log("Modules", modules);
 
   useEffect(() => {
     if (!dragging) return;
@@ -296,8 +292,7 @@ export default function MainApp({
       const isOpen = !!open[m.id];
       const badge = m.key; // menu, submenu, or leaf — if backend gave it a key, show it
       const icon = m.icon ? ICONS[m.icon] : undefined;
-      console.log("Label", m.label);
-      console.log("icon", icon);
+
       return (
         <li key={m.id} className={isOpen ? "menu-li open" : "menu-li"}>
           <button

@@ -7,7 +7,6 @@ import Toast from "./components/shared/Toast";
 import { getJson, postJson, getApiErrorMessage, getApiErrorStatus } from "./lib/api";
 
 import "./App.css";
-//import { syncKeyConfiguration, clearKeyCache } from "./lib/keyCache"; //KeyCache is no more used as keys are now stitched with menu
 
 import { syncAccounts, clearAccountsCache } from "./lib/cache/accountsCache";
 import { syncUserModules, clearUserModulesCache } from "./lib/cache/userModulesCache";
@@ -40,7 +39,6 @@ export default function App() {
   async function handleLogout() {
     await postJson("/logout", {}).catch(() => {});
     clearUserModulesCache();
-    //clearKeyCache(); //KeyCache is no more used as keys are now stitched with menu
     clearAccountsCache();
     setUser(null);
   }

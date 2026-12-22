@@ -15,7 +15,7 @@ import {
   getOptionsMenuPositionError,
 } from "../../../lib/validation";
 import type { ToastVariant } from "../../../types";
-import type { UserModule } from "../../../lib/userModulesCache";
+import type { UserModule } from "../../../lib/cache/userModulesCache";
 import "../../shared/FormLayout.css";
 
 type Props = {
