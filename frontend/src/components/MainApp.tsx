@@ -186,7 +186,9 @@ export default function MainApp({
     if (!dragging) return;
     const onMove = (e: PointerEvent) => {
       if (!dragRef.current) return;
-      const w = dragRef.current.startWidth + (e.clientX - dragRef.current.startX);
+      const dx = e.clientX - dragRef.current.startX;
+      const isRight = document.documentElement.dataset.menuPosition === "1";
+      const w = dragRef.current.startWidth + (isRight ? -dx : dx);
       const clamped = Math.max(MENU_MIN_WIDTH, w);
       dragWidthRef.current = clamped;
       setDragWidth(clamped);

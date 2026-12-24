@@ -5,7 +5,7 @@ import Field from "../../shared/Field";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
 import { isDirty } from "../../../lib/isDirty";
 import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
-import { applyFontFamily, applyFontSize, FONT_OPTIONS } from "../../../lib/appearance";
+import { applyMenuPosition, applyFontFamily, applyFontSize, FONT_OPTIONS } from "../../../lib/appearance";
 import {
   getOptionsBillHeaderError,
   getOptionsSpecialMessageError,
@@ -232,7 +232,6 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
       return;
     }
     setSaving(true);
-    console.log(form);
     try {
       const d = (await putJson("/options", { ...toStorePayload(form), ...toUserPayload(form) })) as {
         options: Record<string, string | null>;
@@ -241,6 +240,7 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
       const next = fromApi(d.options ?? {});
       setForm(next);
       setBase(next);
+      applyMenuPosition(next.menuPosition);
       applyFontSize(next.fontSize);
       applyFontFamily(next.fontFamily);
       setErrors(emptyErrors);

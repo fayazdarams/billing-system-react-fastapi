@@ -26,8 +26,13 @@ export function applyFontFamily(value: string) {
   document.documentElement.style.setProperty("--app-font-family", stack); // NEW
 }
 
+export function applyMenuPosition(value: string) {
+  document.documentElement.dataset.menuPosition = value === "1" ? "1" : "0";
+}
+
 export function resetAppearance() {
   applyFontSize("1");
   document.documentElement.style.fontFamily = "";
-  document.documentElement.style.removeProperty("--app-font-family"); // NEW
+  document.documentElement.style.removeProperty("--app-font-family");
+  delete document.documentElement.dataset.menuPosition;
 }

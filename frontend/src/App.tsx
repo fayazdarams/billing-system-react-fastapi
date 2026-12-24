@@ -5,7 +5,7 @@ import LoginCard, { type LoggedInUser } from "./components/credentials/LoginCard
 import MainApp from "./components/MainApp";
 import Toast from "./components/shared/Toast";
 import { getJson, postJson, getApiErrorMessage, getApiErrorStatus } from "./lib/api";
-import { applyFontFamily, applyFontSize, resetAppearance } from "./lib/appearance";
+import { applyMenuPosition, applyFontFamily, applyFontSize, resetAppearance } from "./lib/appearance";
 
 import "./App.css";
 
@@ -37,11 +37,12 @@ export default function App() {
     syncAccounts().catch(() => {});
     try {
       const [, appearance] = await Promise.all([syncUserModules(), getJson("/options/appearance").catch(() => null)]);
-      console.log("appearance", appearance);
       if (appearance) {
-        const a = (appearance as { appearance: { fontSize: string; fontFamily: string } }).appearance;
+        const a = (appearance as { appearance: { menuPosition: string; fontSize: string; fontFamily: string } })
+          .appearance;
         applyFontFamily(a.fontFamily);
         applyFontSize(a.fontSize);
+        applyMenuPosition(a.menuPosition);
       }
       setUser(loggedInUser);
     } catch (e) {

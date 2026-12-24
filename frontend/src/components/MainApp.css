@@ -33,6 +33,58 @@
     pointer-events: none;
 }
 
+
+/* ---- Menu position: Right ---- */
+html[data-menu-position="1"] .mainapp-body {
+    flex-direction: row-reverse;
+}
+
+html[data-menu-position="1"] .menu {
+    border-right: 0;
+    border-left: 1px solid #e2e8f0;
+}
+
+html[data-menu-position="1"] .submenu,
+html[data-menu-position="1"] .submenu .submenu {
+    left: auto;
+    right: 100%;
+}
+
+html[data-menu-position="1"] .resize-handle {
+    right: auto;
+    left: 0;
+}
+
+html[data-menu-position="1"] .arrow {
+    display: inline-block;
+    transform: scaleX(-1);
+}
+
+
+html[data-menu-position="1"] .menu:not(.collapsed) .menu-item {
+    direction: rtl;
+}
+
+html[data-menu-position="1"] .menu:not(.collapsed) .menu-label,
+html[data-menu-position="1"] .menu:not(.collapsed) .menu-key-badge {
+    direction: ltr;
+}
+
+html[data-menu-position="1"] .menu:not(.collapsed) .menu-key-badge,
+html[data-menu-position="1"] .menu:not(.collapsed) .arrow {
+    text-align: start;
+}
+
+html[data-menu-position="1"] .menu.collapsed .menu-icon {
+    justify-self: end;
+}
+
+html[data-menu-position="1"] .menu.collapsed .menu-li:hover>.menu-item>.tooltip,
+html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>.tooltip {
+    left: 32px;
+    right: auto;
+}
+
 .store {
     font-weight: 700;
     letter-spacing: -.02em;

@@ -255,11 +255,9 @@ export default function UsersForm({ modules, onCancel, onToast, onSessionExpired
   useEffect(() => {
     (async () => {
       try {
-        console.log("Start loadUsers:", new Date().toISOString());
         const data = await loadUsers();
         const first = data.find((u) => u.is_store_admin) ?? data[0];
         if (first) await selectUser(first);
-        console.log("End loadUsers:", new Date().toISOString());
       } catch (err) {
         handleErr(err);
       } finally {
@@ -276,11 +274,9 @@ export default function UsersForm({ modules, onCancel, onToast, onSessionExpired
 
   async function selectUser(user: UserRow) {
     try {
-      console.log("Select User:", new Date().toISOString());
       const set = user.is_store_admin ? new Set(allKeys) : await fetchPermissions(user.userid);
       setSelectedId(user.userid);
       resetForm(fromUser(user), set);
-      console.log("End User:", new Date().toISOString());
     } catch (err) {
       handleErr(err);
     }
