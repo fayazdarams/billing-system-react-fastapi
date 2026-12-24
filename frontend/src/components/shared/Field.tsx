@@ -231,8 +231,8 @@ export default function Field({
               disabled={disabled}
               aria-invalid={Boolean(error)}
               aria-describedby={`${id}-error`}>
-              {options?.map((o) => (
-                <option key={o} value={o}>
+              {options?.map((o, i) => (
+                <option key={o} value={optionValues?.[i] ?? o}>
                   {o}
                 </option>
               ))}

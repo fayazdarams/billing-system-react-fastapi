@@ -5,14 +5,13 @@ import Field from "../../shared/Field";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
 import { isDirty } from "../../../lib/isDirty";
 import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
+import { applyFontFamily, applyFontSize, FONT_OPTIONS } from "../../../lib/appearance";
 import {
   getOptionsBillHeaderError,
   getOptionsSpecialMessageError,
   getOptionsBackupHistoryError,
   getOptionsCashHistoryError,
   getOptionsScreenTimeError,
-  getOptionsFontSizeError,
-  getOptionsMenuPositionError,
 } from "../../../lib/validation";
 import type { ToastVariant } from "../../../types";
 import type { UserModule } from "../../../lib/cache/userModulesCache";
@@ -36,6 +35,7 @@ interface OptionsFormState {
   stockAlerts: boolean;
   showCurrencyNotes: boolean;
   recordImei: boolean;
+  fontFamily: string;
   fontSize: string;
   menuPosition: string;
   backupHistory: string;
@@ -48,8 +48,6 @@ interface SettingsErrors {
   backupHistory: string;
   cashHistory: string;
   screenTime: string;
-  fontSize: string;
-  menuPosition: string;
 }
 const emptyForm: OptionsFormState = {
   billHeader: "",
@@ -62,6 +60,7 @@ const emptyForm: OptionsFormState = {
   stockAlerts: true,
   showCurrencyNotes: false,
   recordImei: true,
+  fontFamily: "poppins",
   fontSize: "1.1",
   menuPosition: "0",
   backupHistory: "",
@@ -74,8 +73,6 @@ const emptyErrors: SettingsErrors = {
   backupHistory: "",
   cashHistory: "",
   screenTime: "",
-  fontSize: "",
-  menuPosition: "",
 };
 function fromApi(o: Record<string, string | null>): OptionsFormState {
   const b = (k: string) => o[k] === "1";
@@ -91,6 +88,7 @@ function fromApi(o: Record<string, string | null>): OptionsFormState {
     stockAlerts: b("stockAlerts"),
     showCurrencyNotes: b("showCurrencyNotes"),
     recordImei: b("recordImei"),
+    fontFamily: o.fontFamily ?? "poppins",
     fontSize: String(Number(o.fontSize ?? 1.1)),
     menuPosition: String(Number(o.menuPosition ?? 0)),
     backupHistory: n("backupHistory"),
@@ -116,6 +114,7 @@ function toStorePayload(f: OptionsFormState) {
 }
 function toUserPayload(f: OptionsFormState) {
   return {
+    fontFamily: f.fontFamily.trim(),
     fontSize: f.fontSize.trim(),
     menuPosition: Number(f.menuPosition),
     screenTime: f.screenTime === "" ? null : Number(f.screenTime),
@@ -130,7 +129,7 @@ type CheckKey =
   | "showCurrencyNotes"
   | "recordImei";
 type NullableKey = "backupHistory" | "cashHistory" | "screenTime";
-type StringKey = "billHeader" | "specialMessage" | "fontSize" | "menuPosition" | NullableKey;
+type StringKey = "billHeader" | "specialMessage" | "fontFamily" | "fontSize" | "menuPosition" | NullableKey;
 const CHECKS: { key: CheckKey; label: string }[] = [
   { key: "autoApplyGst", label: "Apply Gst automatically" },
   { key: "autoApplyDiscount", label: "Apply Discount automatically" },
@@ -151,9 +150,6 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
   const dirty = isDirty(form, base);
   const shown = (msg: string) => (submitted ? msg : "");
 
-  // VISIBLE SECTIONS = only sections backend returned under Options.
-  // No-role user -> only "appearance" survives.
-  // Check ids in modules table: if yours are different, change only these 3 strings.
   const visibleSections = new Set(
     modules.filter((m) => m.module_type === "section" && m.parent_id === "settingsOptions").map((m) => m.id),
   );
@@ -204,8 +200,6 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
       backupHistory: getOptionsBackupHistoryError(next.backupHistory),
       cashHistory: getOptionsCashHistoryError(next.cashHistory),
       screenTime: getOptionsScreenTimeError(next.screenTime),
-      fontSize: getOptionsFontSizeError(next.fontSize),
-      menuPosition: getOptionsMenuPositionError(next.menuPosition),
     };
   }
   function handleCheck(field: CheckKey | "autoPrint" | "printQRcode", value: boolean) {
@@ -238,6 +232,7 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
       return;
     }
     setSaving(true);
+    console.log(form);
     try {
       const d = (await putJson("/options", { ...toStorePayload(form), ...toUserPayload(form) })) as {
         options: Record<string, string | null>;
@@ -246,6 +241,8 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
       const next = fromApi(d.options ?? {});
       setForm(next);
       setBase(next);
+      applyFontSize(next.fontSize);
+      applyFontFamily(next.fontFamily);
       setErrors(emptyErrors);
       setSubmitted(false);
       setTimeout(() => {
@@ -338,15 +335,27 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
           {showAppearance && (
             <fieldset className="form-column">
               <legend className="form-legend">Appearance</legend>
+
+              <Field
+                id="set-fontFamily"
+                label="Font Family"
+                value={form.fontFamily}
+                onChange={(v) => handleChange("fontFamily", v)}
+                as="select"
+                options={FONT_OPTIONS.map((f) => f.label)}
+                optionValues={FONT_OPTIONS.map((f) => f.value)}
+                submitted={submitted}
+              />
+
               <Field
                 id="set-fontSize"
                 label="Font Size"
                 value={form.fontSize}
                 onChange={(v) => handleChange("fontSize", v)}
                 as="range"
-                min={0.7}
-                max={1.25}
-                step={0.05}
+                min={0.8}
+                max={1.1}
+                step={0.01}
                 submitted={submitted}
               />
               <Field

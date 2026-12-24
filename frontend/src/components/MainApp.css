@@ -6,6 +6,7 @@
     width: 100%;
     margin: 0;
     align-self: stretch;
+    overflow: hidden;
 }
 
 .mainapp-header {
@@ -230,7 +231,7 @@
     transform: rotate(180deg);
     writing-mode: vertical-rl;
     color: #334155;
-    font-size: .75rem;
+    font-size: max(.75rem, 12px);
     white-space: nowrap;
     z-index: 50;
     pointer-events: none;
@@ -252,17 +253,18 @@
     width: 56px;
 }
 
+.menu.collapsed .menu-icon {
+    width: max(1rem, 12px);
+}
 
-.menu.collapsed .menu-li:hover>.menu-item>.tooltip {
+.menu.collapsed .menu-li:hover>.menu-item>.tooltip,
+.menu.collapsed .submenu .menu-li:hover>.menu-item>.tooltip {
     display: block;
     left: auto;
-    right: 1.8rem;
+    right: 32px;
 }
 
-.menu.collapsed .submenu .menu-li:hover>.menu-item>.tooltip {
-    left: auto;
-    right: 1.8rem;
-}
+
 
 /* ---- Search / spacer / crumbs ---- */
 

@@ -9,31 +9,13 @@ from app.db_errors import handle_db_error
 
 router = APIRouter(prefix="/options", tags=["options"])
 
-# ---- Keys: single source of truth, same order as the form sections ----
-# Bill Printing: billHeader, specialMessage, autoPrint, printQRcode
-# Billing Options: autoApplyGst, autoApplyDiscount, overridePrice,
-#   stockAlerts, showCurrencyNotes, recordImei
-# Appearance: fontSize, menuPosition, backupHistory, cashHistory, screenTime
-#
-# SPLIT, 2026-12-08 — two tables, one request, one transaction:
-#   Store-level (12 keys): one value per store, every user sees the same.
-#     Table `options`, PK (storenumber, optionname).
-#     Includes backupHistory / cashHistory — deleting old bills affects the
-#     whole store, so they stay store-level.
-#   User-level (3 keys): one value per user, same store, users can differ.
-#     Table `user_options`, PK (user_id, optionname).
-#     user_id comes from the session via get_tenant_db, never from payload.
-#   GET "" / PUT "" keep their old shape — {options: all 15 keys} — so the
-#   frontend does NOT change. PUT "" writes both tables inside ONE
-#   eng.begin(): both commit together or both roll back. No partial success.
 _STORE_KEYS = [
     "billHeader", "specialMessage", "autoPrint", "printQRcode",
     "autoApplyGst", "autoApplyDiscount", "overridePrice",
     "stockAlerts", "showCurrencyNotes", "recordImei",
     "backupHistory", "cashHistory",
 ]
-_USER_KEYS = ["fontSize", "menuPosition", "screenTime"]
-_KEYS = _STORE_KEYS + _USER_KEYS
+_USER_KEYS = ("fontSize", "fontFamily", "menuPosition", "screenTime")
 
 # Defaults = the 15 rows already in the old system. Used when a store
 # has no row yet for a key, so GET always returns a complete dict.
@@ -52,13 +34,19 @@ _STORE_DEFAULTS: dict[str, str | None] = {
     "backupHistory": "10",
     "cashHistory": None,
 }
-_USER_DEFAULTS: dict[str, str | None] = {
+_USER_DEFAULTS = {
     "fontSize": "1.1",
+    "fontFamily": "poppins",
     "menuPosition": "0",
     "screenTime": None,
 }
 _DEFAULTS: dict[str, str | None] = {**_STORE_DEFAULTS, **_USER_DEFAULTS}
 
+
+_FONT_FAMILIES = {
+    "poppins", "segoe", "arial", "calibri",
+    "tahoma", "verdana", "georgia", "consolas",
+}
 
 # One-time table, run in the TENANT DB (Demo / store DB):
 #   CREATE TABLE public.user_options (
@@ -81,6 +69,7 @@ class OptionsIn(BaseModel):
     stockAlerts: bool = True
     showCurrencyNotes: bool = False
     recordImei: bool = True
+    fontFamily: str = "poppins"
     fontSize: Decimal = Decimal("1.1")
     menuPosition: int = 0
     backupHistory: int | None = 10
@@ -109,11 +98,20 @@ class OptionsIn(BaseModel):
             raise ValueError("Please enter Special Message")
         return v
 
+
+    @field_validator("fontFamily")
+    @classmethod
+    def _font_family(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in _FONT_FAMILIES:
+            raise ValueError("Invalid font family")
+        return v
+
     @field_validator("fontSize")
     @classmethod
     def _font_size(cls, v: Decimal):
-        if v < Decimal("0.7") or v > Decimal("1.25"):
-            raise ValueError("Font Size must be between 0.7 and 1.25")
+        if v < Decimal("0.7") or v > Decimal("1.1"):
+            raise ValueError("Font Size must be between 0.7 and 1.1")
         return v
 
     @field_validator("menuPosition")
@@ -163,6 +161,7 @@ def _store_to_db_values(data: OptionsIn) -> dict[str, str | None]:
 
 def _user_to_db_values(data: OptionsIn) -> dict[str, str | None]:
     return {
+        "fontFamily": data.fontFamily,
         "fontSize": str(data.fontSize),
         "menuPosition": str(data.menuPosition),
         "screenTime": str(data.screenTime) if data.screenTime is not None else None,
@@ -207,6 +206,23 @@ def get_options(db=Depends(get_tenant_db)):
                 {"uid": user_id},
             ).fetchall()
             return {"options": _merged_options(store_rows, user_rows)}
+    except SQLAlchemyError as e:
+        handle_db_error(e)
+
+
+@router.get("/appearance")
+def get_appearance(db=Depends(get_tenant_db)):
+    eng, user_id, _, _ = db
+    try:
+        with eng.connect() as conn:
+            user_rows = conn.execute(
+                text("SELECT optionname, value FROM user_options WHERE user_id = :uid"),
+                {"uid": user_id},
+            ).fetchall()
+
+            user_found = {dict(r._mapping)["optionname"]: dict(r._mapping)["value"] for r in user_rows}
+            appearance = {k: user_found.get(k, _USER_DEFAULTS[k]) for k in _USER_KEYS}
+            return {"appearance": appearance}
     except SQLAlchemyError as e:
         handle_db_error(e)
 

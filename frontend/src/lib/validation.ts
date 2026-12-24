@@ -214,18 +214,6 @@ export function getOptionsScreenTimeError(value: string): string {
   return getOptionsIntegerRangeError(value, 1, 300, "Screen Timer");
 }
 
-export function getOptionsFontSizeError(value: string): string {
-  const n = Number(value.trim());
-  if (!Number.isFinite(n) || n < 0.7 || n > 1.25) return "Font Size must be between 0.7 and 1.25";
-  return "";
-}
-
-export function getOptionsMenuPositionError(value: string): string {
-  const v = value.trim();
-  if (v !== "0" && v !== "1") return "Menu Position must be Left or Right";
-  return "";
-}
-
 export function getFeedbackCategoryError(category: string): string {
   if (!["bug", "suggestion", "question"].includes(category)) return "Please select Bug, Suggestion or Question";
   return "";

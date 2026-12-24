@@ -61,8 +61,8 @@ const mytheme = themeQuartz.withParams({
 
   wrapperBorder: { width: 1, style: "solid", color: "#a4a6a8" },
   headerBackgroundColor: "#faf8f5",
-  headerFontFamily: "Poppins",
-  headerFontSize: 15,
+  headerFontFamily: "var(--app-font-family)",
+  headerFontSize: "0.9375rem",
   headerRowBorder: { width: 1, style: "solid", color: "#a4a6a8" },
   headerColumnBorder: { width: 1, style: "solid", color: "#d0d0d0" },
   headerColumnBorderHeight: "100%",
@@ -70,8 +70,8 @@ const mytheme = themeQuartz.withParams({
   headerColumnResizeHandleHeight: "25%",
   headerColumnResizeHandleWidth: "5px",
 
-  fontFamily: "Poppins",
-  fontSize: 15,
+  fontFamily: "var(--app-font-family)",
+  fontSize: "0.9375rem",
   spacing: 4,
 
   rowBorder: { width: 1, style: "solid", color: "#d0d0d0" },

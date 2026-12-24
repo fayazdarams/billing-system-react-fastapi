@@ -5,6 +5,7 @@ import LoginCard, { type LoggedInUser } from "./components/credentials/LoginCard
 import MainApp from "./components/MainApp";
 import Toast from "./components/shared/Toast";
 import { getJson, postJson, getApiErrorMessage, getApiErrorStatus } from "./lib/api";
+import { applyFontFamily, applyFontSize, resetAppearance } from "./lib/appearance";
 
 import "./App.css";
 
@@ -25,10 +26,23 @@ export default function App() {
 
   // Auto-login: on app load, ask backend if HttpOnly cookie is still valid
 
+  function endSession() {
+    clearUserModulesCache();
+    clearAccountsCache();
+    resetAppearance();
+    setUser(null);
+  }
+
   async function handleLoginSuccess(loggedInUser: LoggedInUser) {
     syncAccounts().catch(() => {});
     try {
-      await syncUserModules();
+      const [, appearance] = await Promise.all([syncUserModules(), getJson("/options/appearance").catch(() => null)]);
+      console.log("appearance", appearance);
+      if (appearance) {
+        const a = (appearance as { appearance: { fontSize: string; fontFamily: string } }).appearance;
+        applyFontFamily(a.fontFamily);
+        applyFontSize(a.fontSize);
+      }
       setUser(loggedInUser);
     } catch (e) {
       showToast(getApiErrorMessage(e), "error");
@@ -38,16 +52,14 @@ export default function App() {
 
   async function handleLogout() {
     await postJson("/logout", {}).catch(() => {});
-    clearUserModulesCache();
-    clearAccountsCache();
-    setUser(null);
+    endSession();
   }
 
   useEffect(() => {
     getJson("/me")
       .then((data) => handleLoginSuccess(data as LoggedInUser))
       .catch((error) => {
-        setUser(null);
+        endSession();
         if (getApiErrorStatus(error) === 401) setbkdbDown(false);
         else {
           showToast("BackEnd / Database is unavailable. Please try again.", "error");
@@ -125,7 +137,7 @@ export default function App() {
             onLogout={handleLogout}
             onToast={showToast}
             onSessionExpired={() => {
-              setUser(null);
+              endSession();
             }}
           />
         ) : (
