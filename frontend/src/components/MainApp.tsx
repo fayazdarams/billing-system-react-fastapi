@@ -16,6 +16,7 @@ import {
   faReceipt,
   faCog,
   faBars,
+  faXmark,
   faSignOutAlt,
   faTag,
   faFileInvoice,
@@ -362,8 +363,18 @@ export default function MainApp({
   return (
     <div className="mainapp">
       <header className="mainapp-header">
-        <button className="icon-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Toggle menu">
-          <FontAwesomeIcon icon={faBars} />
+        <button
+          type="button"
+          className={`icon-btn${menuOpen ? " is-open" : ""}`}
+          onClick={() => setMenuOpen((v) => !v)}
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={menuOpen}>
+          <span className="toggle-icon toggle-icon--bars">
+            <FontAwesomeIcon icon={faBars} />
+          </span>
+          <span className="toggle-icon toggle-icon--close">
+            <FontAwesomeIcon icon={faXmark} />
+          </span>
         </button>
         <strong className="store">{storeName}</strong>
         <span className="mainapp-header-title">{contentTitle}</span>

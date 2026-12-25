@@ -59,11 +59,7 @@ html[data-menu-position="1"] .arrow {
     transform: scaleX(-1);
 }
 
-html[data-menu-position="1"] .menu.collapsed .menu-item {
-    direction: rtl;
-}
-
-html[data-menu-position="1"] .menu:not(.collapsed) .menu-item {
+html[data-menu-position="1"] .menu .menu-item {
     direction: rtl;
 }
 
@@ -135,7 +131,6 @@ html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>
     --menu-pad-x: 0.5rem;
     --tooltip-space: 5px;
     --icon-col: calc(var(--menu-collapsed-width) - (2 * var(--menu-pad-x)) - 1px - var(--tooltip-space));
-
     position: relative;
     top: auto;
     width: 190px;
@@ -186,7 +181,6 @@ html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>
     column-gap: 0.25rem;
     align-items: center;
     min-height: 2.375rem;
-    width: 100%;
     text-align: left;
     background: transparent;
     border: 0;
@@ -306,9 +300,11 @@ html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>
     width: var(--menu-collapsed-width);
 }
 
+/*
 .menu.collapsed .menu-icon {
     width: max(1rem, 12px);
 }
+    */
 
 .menu.collapsed .menu-li:hover>.menu-item>.tooltip,
 .menu.collapsed .submenu .menu-li:hover>.menu-item>.tooltip {
@@ -446,13 +442,60 @@ html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>
 }
 
 @media (max-width: 767px) {
-    .mainapp-body {
-        overflow-x: hidden;
-    }
 
     /* Mobile brings back the hamburger + backdrop that desktop hides. */
     .icon-btn {
-        display: flex;
+        display: grid;
+        place-items: center;
+        position: relative;
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0;
+    }
+
+    .toggle-icon {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        transition: opacity .2s ease, transform .25s ease, visibility .2s;
+    }
+
+    .toggle-icon--bars {
+        opacity: 1;
+        visibility: visible;
+        transform: rotate(0) scale(1);
+    }
+
+    .toggle-icon--close {
+        opacity: 0;
+        visibility: hidden;
+        transform: rotate(-90deg) scale(.7);
+    }
+
+    .store,
+    .user {
+        display: none;
+    }
+
+    .logout-btn {
+        margin-left: auto;
+    }
+
+    .mainapp-header-title {
+        max-width: 60%;
+    }
+
+    .icon-btn.is-open .toggle-icon--bars {
+        opacity: 0;
+        visibility: hidden;
+        transform: rotate(90deg) scale(.7);
+    }
+
+    .icon-btn.is-open .toggle-icon--close {
+        opacity: 1;
+        visibility: visible;
+        transform: rotate(0) scale(1);
     }
 
     .backdrop {
@@ -463,42 +506,87 @@ html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>
         position: fixed;
         top: 57px;
         left: 0;
-        bottom: 0;
-        width: 230px;
-        transform: translateX(-100%);
+        bottom: auto;
+        width: 230px !important;
+        max-width: 230px;
+        max-height: calc(100dvh - 57px);
+        transform: translateY(-110%);
+        transition: transform .3s ease, visibility 0s linear .3s;
+        visibility: hidden;
+        overflow-y: auto;
+        overflow-x: hidden;
+        background: #fff;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, .12);
+        z-index: 20;
     }
 
     .menu.open {
-        transform: translateX(0);
+        transform: translateY(0);
+        transition: transform .3s ease;
+        visibility: visible;
     }
 
-    .menu.collapsed {
-        width: 230px;
+
+
+    .mainapp-header {
+        background: #fff;
+        z-index: 30;
     }
 
+
+    /* Accordion arrow: down when closed, up when open. */
+    .arrow {
+        display: inline-block;
+        transform: rotate(90deg);
+        transition: transform .15s;
+    }
+
+    .menu-li.open>.menu-item .arrow {
+        transform: rotate(180deg);
+    }
+
+    /* Desktop collapsed hides label/arrow, mobile is labels only. */
     .menu.collapsed .menu-label,
-    .menu.collapsed .menu-key-badge,
     .menu.collapsed .arrow {
         display: inline;
     }
 
+    /* Mobile grid: label, arrow. No icon, badge, tooltip space. */
+    .menu-item,
     .menu.collapsed .menu-item {
-        grid-template-columns: var(--icon-col) 1fr auto auto;
-        justify-items: start;
+        grid-template-columns: minmax(0, 1fr) auto;
+        width: 100%;
+        margin-inline-start: 0;
     }
 
-    /* Same specificity as the desktop hover rule, so it wins here. */
+    .menu-key-badge,
+    .menu-crumbs,
+    .menu-icon,
+    .menu-search,
+    .menu-spacer,
+    .tooltip {
+        display: none;
+    }
+
+    /* Desktop collapsed hover tooltip must not show mobile. */
     .menu.collapsed .menu-li:hover>.menu-item>.tooltip {
         display: none;
     }
 
-    /* On mobile, menu is 230px even when collapsed, so show search + crumbs. */
-    .menu.collapsed .menu-search,
-    .menu.collapsed .menu-crumbs {
-        display: block;
+    html[data-menu-position="1"] .menu .menu-item {
+        direction: ltr;
     }
 
-    /* Mobile: submenu is inline + opens on click (.open), not on hover. */
+    html[data-menu-position="1"] .arrow {
+        transform: rotate(90deg);
+    }
+
+    html[data-menu-position="1"] .menu-li.open>.menu-item .arrow {
+        transform: rotate(180deg);
+    }
+
+
+    /* Mobile: submenu inline, opens below on tap. */
     .submenu {
         position: static;
         min-width: 0;
@@ -513,15 +601,11 @@ html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>
         margin-left: 12px;
     }
 
-    .submenu::before {
-        display: none;
-    }
-
     .menu-li.open>.submenu {
         display: block;
     }
 
-    /* Undo the desktop hover-open — on mobile a hovered parent must stay shut. */
+    /* Undo desktop hover-open, tap toggle only. */
     .menu-li:hover>.submenu,
     .submenu:hover {
         display: none;
@@ -536,6 +620,7 @@ html[data-menu-position="1"] .menu.collapsed .submenu .menu-li:hover>.menu-item>
         max-width: none;
     }
 
+    /* No dragging menu border mobile. */
     .resize-handle {
         display: none;
     }
