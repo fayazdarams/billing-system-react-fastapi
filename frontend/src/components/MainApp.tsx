@@ -42,8 +42,7 @@ import "./MainApp.css";
 
 type MenuItem = UserModule & { children?: MenuItem[] };
 
-const MENU_MIN_WIDTH = 56;
-const LABEL_HIDE_WIDTH = 56;
+const MENU_COLLAPSED_WIDTH = 56;
 
 // DB stores 'faUsers' as string. This map is the ONLY hardcoding left.
 // Label, order, parent, route, permission, key — all come from DB.
@@ -61,6 +60,8 @@ const ICONS: Record<string, IconDefinition> = {
   faWalking,
   faReceipt,
   faCog,
+  faBars,
+  faSignOutAlt,
   faTag,
   faFileInvoice,
   faPercent,
@@ -178,7 +179,7 @@ export default function MainApp({
   }, []);
 
   const [query, setQuery] = useState("");
-  const isCollapsedVisual = dragging ? dragWidth <= LABEL_HIDE_WIDTH : collapsed;
+  const isCollapsedVisual = dragging ? dragWidth <= MENU_COLLAPSED_WIDTH : collapsed;
   const crumbs = findPath(MENUS, active) ?? [];
   const visible = filterMenus(MENUS, query.trim().toLowerCase());
 
@@ -189,7 +190,7 @@ export default function MainApp({
       const dx = e.clientX - dragRef.current.startX;
       const isRight = document.documentElement.dataset.menuPosition === "1";
       const w = dragRef.current.startWidth + (isRight ? -dx : dx);
-      const clamped = Math.max(MENU_MIN_WIDTH, w);
+      const clamped = Math.max(MENU_COLLAPSED_WIDTH, w);
       dragWidthRef.current = clamped;
       setDragWidth(clamped);
     };
@@ -197,7 +198,7 @@ export default function MainApp({
       const w = dragWidthRef.current;
       dragRef.current = null;
       setDragging(false);
-      setCollapsed(w <= LABEL_HIDE_WIDTH);
+      setCollapsed(w <= MENU_COLLAPSED_WIDTH);
       setMenuWidth(w);
     };
     window.addEventListener("pointermove", onMove);
@@ -375,7 +376,12 @@ export default function MainApp({
         <aside
           ref={menuRef}
           className={`${menuOpen ? "menu open" : "menu"}${isCollapsedVisual ? " collapsed" : ""}${dragging ? " dragging" : ""}`}
-          style={{ width: dragging ? dragWidth : (menuWidth ?? undefined) }}>
+          style={
+            {
+              width: dragging ? dragWidth : (menuWidth ?? undefined),
+              "--menu-collapsed-width": `${MENU_COLLAPSED_WIDTH}px`,
+            } as React.CSSProperties
+          }>
           <nav>
             <ul className="menu-list">{renderItems(visible)}</ul>
           </nav>
