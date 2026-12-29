@@ -36,3 +36,9 @@ export function resetAppearance() {
   document.documentElement.style.removeProperty("--app-font-family");
   delete document.documentElement.dataset.menuPosition;
 }
+
+export function applyScreenTime(mins: string | number | null) {
+  const n = mins == null || mins === "" ? null : Number(mins);
+  if (n && n > 0) document.documentElement.dataset.screenTime = String(n);
+  else delete document.documentElement.dataset.screenTime;
+}

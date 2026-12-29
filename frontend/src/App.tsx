@@ -5,7 +5,7 @@ import LoginCard, { type LoggedInUser } from "./components/credentials/LoginCard
 import MainApp from "./components/MainApp";
 import Toast from "./components/shared/Toast";
 import { getJson, postJson, getApiErrorMessage, getApiErrorStatus } from "./lib/api";
-import { applyMenuPosition, applyFontFamily, applyFontSize, resetAppearance } from "./lib/appearance";
+import { applyMenuPosition, applyFontFamily, applyFontSize, applyScreenTime, resetAppearance } from "./lib/appearance";
 
 import "./App.css";
 
@@ -23,6 +23,10 @@ export default function App() {
   const [user, setUser] = useState<LoggedInUser | null>(null);
   const [checking, setChecking] = useState(true);
   const [bkdbDown, setbkdbDown] = useState(false); //bkdbDown - Backend or database is down
+  const [screenMins, setScreenMins] = useState<number | null>(() => {
+    const v = Number(document.documentElement.dataset.screenTime);
+    return v > 0 ? v : null;
+  });
 
   // Auto-login: on app load, ask backend if HttpOnly cookie is still valid
 
@@ -30,6 +34,7 @@ export default function App() {
     clearUserModulesCache();
     clearAccountsCache();
     resetAppearance();
+    applyScreenTime(null);
     setUser(null);
   }
 
@@ -38,11 +43,15 @@ export default function App() {
     try {
       const [, appearance] = await Promise.all([syncUserModules(), getJson("/options/appearance").catch(() => null)]);
       if (appearance) {
-        const a = (appearance as { appearance: { menuPosition: string; fontSize: string; fontFamily: string } })
-          .appearance;
+        const a = (
+          appearance as {
+            appearance: { menuPosition: string; fontSize: string; fontFamily: string; screenTime: string };
+          }
+        ).appearance;
         applyFontFamily(a.fontFamily);
         applyFontSize(a.fontSize);
         applyMenuPosition(a.menuPosition);
+        applyScreenTime(a.screenTime);
       }
       setUser(loggedInUser);
     } catch (e) {
@@ -103,6 +112,12 @@ export default function App() {
       lastFocusedRef.current = null;
     }
   }, [isOffline]);
+
+  useEffect(() => {
+    const onChange = (e: Event) => setScreenMins((e as CustomEvent<number | null>).detail);
+    window.addEventListener("screen-time", onChange);
+    return () => window.removeEventListener("screen-time", onChange);
+  }, []);
 
   const showToast = useCallback((message: string, variant: ToastVariant) => {
     toastId += 1;

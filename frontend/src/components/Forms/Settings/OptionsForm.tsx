@@ -5,7 +5,15 @@ import Field from "../../shared/Field";
 import { handleEnterAsTab } from "../../../lib/enterAsTab";
 import { isDirty } from "../../../lib/isDirty";
 import { getJson, putJson, getApiErrorStatus, getApiErrorMessage } from "../../../lib/api";
-import { applyMenuPosition, applyFontFamily, applyFontSize, FONT_OPTIONS } from "../../../lib/appearance";
+
+import {
+  applyMenuPosition,
+  applyFontFamily,
+  FONT_OPTIONS,
+  applyFontSize,
+  applyScreenTime,
+} from "../../../lib/appearance";
+
 import {
   getOptionsBillHeaderError,
   getOptionsSpecialMessageError,
@@ -208,6 +216,8 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
     if (submitted) setErrors(validateAll(next));
   }
   function handleChange(field: StringKey, value: string) {
+    if (field === "backupHistory" || field === "cashHistory" || field === "screenTime")
+      value = value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
     const next = { ...form, [field]: value };
     setForm(next);
     if (submitted) setErrors(validateAll(next));
@@ -243,6 +253,7 @@ export default function OptionsForm({ modules, onCancel, onToast, onSessionExpir
       applyMenuPosition(next.menuPosition);
       applyFontSize(next.fontSize);
       applyFontFamily(next.fontFamily);
+      applyScreenTime(next.screenTime);
       setErrors(emptyErrors);
       setSubmitted(false);
       setTimeout(() => {

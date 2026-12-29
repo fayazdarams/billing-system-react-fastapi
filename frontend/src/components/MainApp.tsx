@@ -168,6 +168,9 @@ export default function MainApp({
 
   const menuRef = useRef<HTMLElement | null>(null);
 
+  const [saverOn, setSaverOn] = useState(false);
+  const saverOnRef = useRef(false);
+
   const onResizeDown = useCallback((e: React.PointerEvent) => {
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -210,9 +213,51 @@ export default function MainApp({
     };
   }, [dragging]);
 
+  // Screen saver: greetings after screenTime mins (from DB, via dataset) of no activity
+  useEffect(() => {
+    let last = Date.now();
+    const activity = (e: Event) => {
+      if (saverOnRef.current) {
+        if (e.type === "keydown") {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        saverOnRef.current = false;
+        setSaverOn(false);
+      }
+      last = Date.now();
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) return;
+      last = Date.now();
+      if (saverOnRef.current) {
+        saverOnRef.current = false;
+        setSaverOn(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const tick = window.setInterval(() => {
+      const mins = Number(document.documentElement.dataset.screenTime);
+      if (!document.hidden && mins > 0 && !saverOnRef.current && Date.now() - last >= mins * 60_000) {
+        saverOnRef.current = true;
+        setSaverOn(true);
+      }
+    }, 1000);
+    const events = ["mousemove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
+    events.forEach((ev) => window.addEventListener(ev, activity, true));
+    return () => {
+      window.clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVisibility);
+      events.forEach((ev) => window.removeEventListener(ev, activity, true));
+    };
+  }, []);
+
   // Hotkeys: read m.key directly from modules, no FUNCTIONALITY map.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (saverOnRef.current) return; // <-- add
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))
@@ -420,6 +465,22 @@ export default function MainApp({
         {menuOpen && <div className="backdrop" onClick={() => setMenuOpen(false)} />}
         <main className="content">{renderContent()}</main>
       </div>
+
+      {saverOn && (
+        <div className="screensaver" role="presentation">
+          <div className="screensaver-message">
+            <div className="screensaver-greeting">
+              {new Date().getHours() < 12
+                ? "Good Morning"
+                : new Date().getHours() < 17
+                  ? "Good Afternoon"
+                  : "Good Evening"}
+              , {username}
+            </div>
+            <div className="screensaver-store">{storeName}</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
