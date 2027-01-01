@@ -6,3 +6,4 @@ python-dotenv==1.2.4
 resend==2.53.2
 SQLAlchemy==2.1.8
 uvicorn==0.54.0
+python-multipart=0.0.37

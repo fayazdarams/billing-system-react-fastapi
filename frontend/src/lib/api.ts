@@ -111,6 +111,36 @@ export async function getJson(path: string) {
   }
 }
 
+async function sendForm(path: string, method: "POST" | "PUT", body: FormData) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(`${API_URL}${path}`, {
+      method,
+      body,
+      credentials: "include",
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(extractDetail(data));
+      (err as any).status = res.status;
+      throw err;
+    }
+    return data;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+export function postForm(path: string, body: FormData) {
+  return sendForm(path, "POST", body);
+}
+
+export function putForm(path: string, body: FormData) {
+  return sendForm(path, "PUT", body);
+}
+
 export function getApiErrorStatus(error: unknown): number | null {
   if (error && typeof error === "object" && "status" in error) {
     const s = (error as { status: unknown }).status;

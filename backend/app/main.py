@@ -11,7 +11,9 @@ from app.erp.routers.settings.ContactInfo import router as contactInfo_router
 from app.erp.routers.settings.keyConfiguration import router as keyConfiguration_router
 from app.erp.routers.settings.feedback import router as feedback_router
 from app.erp.routers.admin.users import  router as users_router
-
+from fastapi.staticfiles import StaticFiles
+from app.erp.routers.admin.display_messages import  router as display_messages_router
+from app.services.storage import UPLOAD_DIR, UPLOAD_URL_PREFIX
 
 
 
@@ -35,6 +37,10 @@ app.include_router(contactInfo_router)
 app.include_router(keyConfiguration_router)
 app.include_router(feedback_router)
 app.include_router(users_router)
+app.include_router(display_messages_router)
+
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.mount(UPLOAD_URL_PREFIX, StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 @app.get("/")
 def root():

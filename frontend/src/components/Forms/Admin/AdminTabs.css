@@ -1,0 +1,72 @@
+.admin-tabs-page {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 2.75rem 1fr;
+  gap: 0.75rem;
+}
+
+.admin-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.25rem;
+
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  align-self: stretch;
+  /* was: start */
+  min-height: 0;
+}
+
+.admin-tab {
+  flex: 1;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  letter-spacing: 0.05em;
+  padding: 1rem 0.5rem;
+  border: none;
+  border-radius: 0.625rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.admin-tab:hover {
+  background: var(--surface-muted, #f6f8fa);
+}
+
+.admin-tab-active {
+  font-weight: 600;
+  background: var(--surface-muted, #eef2f7);
+  box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+.admin-tab-panels {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+
+.admin-tab-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-tab-panel-hidden {
+  display: none;
+}
+
+.admin-coming-soon {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #888;
+}

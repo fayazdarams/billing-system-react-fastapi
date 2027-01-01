@@ -9,7 +9,7 @@ export interface FieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  type?: "text" | "password" | "email" | "tel" | "number";
+  type?: "text" | "password" | "email" | "tel" | "number" | "date";
   required?: boolean;
   error?: string;
   hint?: string;
